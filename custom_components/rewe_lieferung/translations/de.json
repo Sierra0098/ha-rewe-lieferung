@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "REWE Lieferung einrichten",
-        "description": "Gib deine Postleitzahl ein und lade das Client-Zertifikat und den zugehörigen Schlüssel hoch. REWE verlangt beides zusätzlich zu deinem Login.\n\nDie Integration liefert die Dateien nicht mit, du musst sie selbst bereitstellen. So erkennst du sie, wenn du sie in einem Texteditor öffnest:\n- Zertifikat: beginnt mit `-----BEGIN CERTIFICATE-----`\n- Schlüssel: enthält `PRIVATE KEY` in der ersten Zeile und hat kein Passwort\n\nHome Assistant speichert beide nur lokal. Gib den Schlüssel nicht weiter.",
+        "description": "Gib deine Postleitzahl ein und lade das Client-Zertifikat und den zugehörigen Schlüssel hoch. REWE verlangt dieses Zertifikat der Mobile-App zusätzlich zu deinem Login.\n\nDie Dateien sind **nicht** Teil dieser Integration. Du kannst sie aus dem öffentlichen Projekt [korb](https://github.com/yannick-cw/korb) beziehen. Führe das auf dem Rechner aus, von dem aus du diese HA-Oberfläche geöffnet hast:\n```\ngit clone --depth 1 https://github.com/yannick-cw/korb.git /tmp/korb\n```\nLade danach aus `/tmp/korb/certs/mobile-clients-api.rewe.de/` hoch:\n- **Zertifikat**: `private.pem` (beginnt mit `-----BEGIN CERTIFICATE-----`)\n- **Schlüssel**: `private.key` (beginnt mit `-----BEGIN PRIVATE KEY-----`, ohne Passwort)\n\nEine evtl. vorangestellte Zeile `Bag Attributes` stört nicht. Home Assistant speichert beide Dateien nur lokal; gib den Schlüssel nicht weiter.\n\nHinweis: Es ist ein fremdes Zertifikat aus einer inoffiziellen Quelle, die Nutzung der Mobile-API ist eine ToS-Grauzone. Nutzung auf eigene Verantwortung.",
         "data": {
           "zip_code": "Postleitzahl",
           "cert_file": "Zertifikat (z. B. cert.pem)",

@@ -27,11 +27,22 @@ liefert:
 ## Voraussetzungen
 
 * Home Assistant 2024.11 oder neuer
-* Client-Zertifikat der REWE-App für `mobile-clients-api.rewe.de` als zwei
-  PEM-Dateien (`cert.pem`, `key.pem`, Schlüssel ohne Passwort).
-  Das Zertifikat liegt **nicht** in diesem Repo, du musst es selbst bereitstellen.
-  Die Nutzung der inoffiziellen Mobile-API ist ein ToS-Graubereich – Nutzung auf
-  eigene Verantwortung.
+* Client-Zertifikat der REWE-Mobile-App für `mobile-clients-api.rewe.de`
+  (`cert.pem` = Zertifikat, `key.pem` = privater Schlüssel ohne Passwort). Die Dateien
+  sind **nicht** Teil dieser Integration und werden bei der Einrichtung hochgeladen.
+  Beziehen kannst du sie aus dem öffentlichen Projekt
+  [korb](https://github.com/yannick-cw/korb), auf dem Rechner, von dem aus du die
+  HA-Oberfläche öffnest:
+  ```
+  git clone --depth 1 https://github.com/yannick-cw/korb.git /tmp/korb
+  ```
+  Dann im Einrichtungsdialog hochladen:
+  `certs/mobile-clients-api.rewe.de/private.pem` als Zertifikat und `private.key` als
+  Schlüssel. Eine evtl. vorangestellte Zeile `Bag Attributes` stört nicht.
+
+  Es ist ein fremdes Zertifikat aus einer inoffiziellen Quelle; die Nutzung der
+  inoffiziellen Mobile-API ist ein ToS-Graubereich – Nutzung auf eigene Verantwortung.
+  Das Zertifikat selbst darf nie ins Repo (durch `.gitignore` abgedeckt).
 
 ## Installation über HACS
 
@@ -42,9 +53,9 @@ liefert:
 ## Einrichtung
 
 1. Einstellungen → Geräte & Dienste → Integration hinzufügen → **REWE Lieferung**
-2. Postleitzahl eintragen und `cert.pem` / `key.pem` hochladen. HA legt sie unter
-   `.storage/rewe_lieferung/` ab und löscht sie beim Entfernen der Integration. Sie
-   sind damit auch in HA-Backups enthalten.
+2. Postleitzahl eintragen und die beiden Dateien hochladen (siehe Voraussetzungen).
+   HA legt sie nur für sich lesbar unter `.storage/rewe_lieferung/` ab und löscht sie
+   beim Entfernen der Integration. Sie sind damit auch in HA-Backups enthalten.
 3. Anmeldung in zwei Schritten direkt in HA: erst E-Mail und Passwort deines
    REWE-Kontos, dann der Code, den REWE dir per E-Mail schickt. HA übernimmt
    den Browser-Login und speichert nur die Tokens, **nicht** das Passwort.

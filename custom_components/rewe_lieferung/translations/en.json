@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up REWE Lieferung",
-        "description": "Enter your ZIP code and upload the client certificate and its key. REWE requires both in addition to your login.\n\nThe integration does not include these files, you have to provide them yourself. To recognise them, open them in a text editor:\n- Certificate: starts with `-----BEGIN CERTIFICATE-----`\n- Key: has `PRIVATE KEY` in the first line and no password\n\nHome Assistant stores both locally only. Do not share the key.",
+        "description": "Enter your ZIP code and upload the client certificate and its key. REWE requires this certificate from its mobile app in addition to your login.\n\nThe files are **not** part of this integration. You can obtain them from the public project [korb](https://github.com/yannick-cw/korb). Run this on the machine you opened this HA interface from:\n```\ngit clone --depth 1 https://github.com/yannick-cw/korb.git /tmp/korb\n```\nThen upload from `/tmp/korb/certs/mobile-clients-api.rewe.de/`:\n- **Certificate**: `private.pem` (starts with `-----BEGIN CERTIFICATE-----`)\n- **Key**: `private.key` (starts with `-----BEGIN PRIVATE KEY-----`, no password)\n\nA leading `Bag Attributes` line does no harm. Home Assistant stores both files locally only; do not share the key.\n\nNote: this is a third-party certificate from an unofficial source, and using the mobile API is a ToS grey area. Use at your own risk.",
         "data": {
           "zip_code": "ZIP code",
           "cert_file": "Certificate (e.g. cert.pem)",
