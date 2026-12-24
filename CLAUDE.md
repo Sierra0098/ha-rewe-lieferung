@@ -2,7 +2,7 @@
 
 Custom Integration für Home Assistant (HACS), Domain `rewe_lieferung`, Sprache der
 UI/Texte: Deutsch (en als Zweitsprache). Version steht in
-`custom_components/rewe_lieferung/manifest.json` (aktuell 0.1.2).
+`custom_components/rewe_lieferung/manifest.json` (aktuell 0.1.3).
 
 ## Zweck
 Zeigt den Status offener REWE-Lieferbestellungen als Sensor. Login mit dem
@@ -20,7 +20,10 @@ den Optionen einstellbar.
 - `config_flow.py` – Schritte: user (PLZ, cert/key-Pfade) -> auth (E-Mail, Passwort)
   -> code (E-Mail-Code) -> Rückfall `auth_manual` (Redirect-URL einfügen). Reauth
   nutzt dieselben Schritte. Options-Flow: Intervalle je Status.
-- `sensor.py` – ein Status-Sensor mit Attributen.
+- `sensor.py` – Status-Sensor mit Attributen, dazu Lieferfenster, erwartete Ankunft und
+  Kund:innen vor mir als eigene Sensoren.
+- `__init__.py` – `async_migrate_entry` lehnt Einträge aus 0.0.x mit einer Mitteilung ab
+  und lässt sie unverändert (Rückkehr zu 0.0.9 bleibt möglich).
 
 ## REWE-API (aus korb / rewerse-engineering und echten Antworten)
 - Keycloak: `account.rewe.de/realms/sso`, `client_id=reweios`, PKCE S256, Redirect
@@ -37,17 +40,23 @@ curl und Zertifikat, Statusfolge und Zeitfenster aus gelieferten Bestellungen.
 Offen / ungetestet:
 1. Passwort-Login + E-Mail-Code-Formular gegen das echte REWE-Keycloak (nur gegen
    Mock getestet; Feldnamen/Captcha unbekannt). Fehlerfall -> Parser in
-   `parse_login_form` / `parse_code_form` anpassen.
+   `parse_login_form` / `parse_code_form` anpassen. Am 2026-12-24 antwortete die
+   Login-Seite einem Abruf aus einem Rechenzentrum mit einer Cloudflare-Prüfung
+   (HTTP 403, `cf-mitigated: challenge`). Von einem Heimanschluss ungeprüft. Kommt sie
+   auch dort, bleibt nur der manuelle Weg (`auth_manual`).
 2. `isOpen: true` und `tracking`-Feld bei laufender Lieferung noch nie gesehen.
 3. Ob wannkommt.rewe.de mit der Bestellnummer antwortet.
 4. Ob aiohttp mit Client-Zertifikat von Cloudflare akzeptiert wird (sonst curl-Fallback).
-5. Ganze HA-Integration noch nicht in echtem HA gelaufen (nur Stub-Tests).
+5. Ganze HA-Integration noch nicht in Jons HA gelaufen (nur Tests mit dem
+   HA-Testpaket und nachgestellten REWE-Antworten).
 
 ## Tests
-Es gab Mock-Tests (Token-Refresh, Login-Ablauf mit lokalem Fake-Keycloak, Coordinator
-mit echten Bestelldaten). Sie sind nicht im Repo. Beim Weiterarbeiten neu anlegen unter
-`tests/` (ohne Home Assistant lauffähig, `aiohttp` genügt) und keine echten
-Bestelldaten oder Tokens darin ablegen.
+- `tests/test_api.py` – ohne Home Assistant, nur `aiohttp` und `pytest`: Login gegen ein
+  lokales Fake-Keycloak, Token-Refresh, Bestellauswahl.
+- `tests/test_integration.py` – mit `pytest-homeassistant-custom-component` (sonst
+  übersprungen): Config-Flow, Reauth, Migration, Sensoren.
+- Ausführen: `pip install -r requirements_test.txt && pytest`
+- Nur erfundene Daten verwenden, keine echten Bestelldaten oder Tokens.
 
 ## Regeln
 - Keine Passwörter, Tokens, Zertifikate oder echte Bestelldaten committen oder loggen.

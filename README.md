@@ -15,6 +15,15 @@ Attribute: `order_id`, `order_status`, `status_since`, `time_slot_start`,
 wannkommt.rewe.de Daten liefert – `customers_before`, `expected_arrival_start`,
 `expected_arrival_end`, `wannkommt`, `wannkommt_status`, `wannkommt_quelle`.
 
+Dazu kommen eigene Sensoren, die „unbekannt" anzeigen, solange REWE keinen Wert
+liefert:
+
+| Sensor | Quelle |
+|---|---|
+| Lieferfenster Start / Ende | Bestellung |
+| Erwartete Ankunft Start / Ende | wannkommt.rewe.de, ab „Eingepackt" |
+| Kund:innen vor mir | wannkommt.rewe.de, ab „Eingepackt" |
+
 ## Voraussetzungen
 
 * Home Assistant 2024.11 oder neuer
@@ -65,7 +74,10 @@ Unbekannte Status verwenden das Intervall von „Bestellt".
 ## Update von Version 0.0.x (Webhook)
 
 Der alte Eintrag funktioniert nicht weiter. Integration entfernen und neu
-hinzufügen. Die MacroDroid-/Kurzbefehl-Weiterleitung wird nicht mehr gebraucht.
+hinzufügen, HA zeigt dazu eine Mitteilung. Die MacroDroid-/Kurzbefehl-Weiterleitung wird nicht mehr gebraucht.
+Nicht mehr vorhanden sind u. a. Bestellwert, Fahrerposition, Stornierungsgrund und
+Statusverlauf. Solange du den alten Eintrag nicht entfernst, kannst du zu 0.0.9
+zurückkehren.
 
 ## Hinweis zu wannkommt.rewe.de
 

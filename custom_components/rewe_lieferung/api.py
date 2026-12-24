@@ -341,6 +341,9 @@ class ReweLoginSession:
         if page_is_blocked(body):
             raise ReweLoginNotPossible("Captcha / Sicherheitsprüfung")
         if parse_login_form(body) is not None:
+            if from_code:
+                # Statt der Code-Seite kommt wieder der Login: Sitzung abgelaufen
+                raise ReweSessionExpired("Login-Seite nach dem Code-Schritt")
             raise ReweInvalidCredentials("E-Mail oder Passwort falsch")
         code_form = parse_code_form(body)
         if code_form is not None:

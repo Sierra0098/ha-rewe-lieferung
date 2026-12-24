@@ -1,0 +1,182 @@
+"""Tests in einem Test-Home-Assistant. Ohne das HA-Testpaket übersprungen."""
+import base64
+import json
+import time
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+pytest.importorskip("pytest_homeassistant_custom_component")
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.rewe_lieferung import api, config_flow
+from custom_components.rewe_lieferung.const import DOMAIN
+
+PKG = "custom_components.rewe_lieferung"
+LOGIN = {"email": "a@example.com", "password": "geheim"}
+
+
+@pytest.fixture(autouse=True)
+def _custom_integrations(enable_custom_integrations):
+    """HA soll custom_components/ laden."""
+
+
+@pytest.fixture(autouse=True)
+def _certificate():
+    with (
+        patch.object(config_flow, "_check_certificate", return_value=None),
+        patch.object(api.ReweClient, "async_load_certificate", AsyncMock()),
+    ):
+        yield
+
+
+def make_tokens(sub="konto-1"):
+    payload = json.dumps({"exp": time.time() + 3600, "sub": sub}).encode()
+    token = "h." + base64.urlsafe_b64encode(payload).rstrip(b"=").decode() + ".s"
+    return {"access_token": token, "refresh_token": "r-" + sub}
+
+
+def patch_api(status="open"):
+    sub = {
+        "isOpen": True,
+        "status": status,
+        "timeSlot": {"firstSlotDate": "203001021400", "lastSlotDate": "203001021600"},
+    }
+    history = {
+        "data": {"orderHistory": {"orders": [{"orderId": "T-1", "subOrders": [sub]}]}}
+    }
+    return patch.multiple(
+        api.ReweClient,
+        async_orders_history=AsyncMock(return_value=history),
+        async_order_detail=AsyncMock(
+            return_value={"data": {"orderDetails": {"subOrders": [sub]}}}
+        ),
+        async_wannkommt=AsyncMock(
+            return_value={
+                "customersBeforeMe": 3,
+                "expectedArrivalIntervalStart": "2030-01-02T14:10:00+01:00",
+                "expectedArrivalIntervalEnd": "2030-01-02T14:30:00+01:00",
+            }
+        ),
+    )
+
+
+def make_entry(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="REWE Lieferung",
+        version=2,
+        unique_id="konto-1",
+        data={"zip_code": "12345", "cert_path": "c", "key_path": "k", **make_tokens()},
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+def patch_login(**kwargs):
+    return patch.object(api.ReweLoginSession, "async_start", AsyncMock(**kwargs))
+
+
+async def start_flow(hass):
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    return await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {"zip_code": "12345", "cert_path": "c", "key_path": "k"}
+    )
+
+
+async def test_setup_creates_sensors(hass):
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    with patch_api("inDelivery"):
+        flow = await start_flow(hass)
+        with patch_login(return_value=make_tokens()):
+            result = await hass.config_entries.flow.async_configure(
+                flow["flow_id"], LOGIN
+            )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "password" not in result["data"]
+    prefix = "sensor.rewe_lieferung_"
+    assert hass.states.get(prefix + "status").state == "Unterwegs"
+    assert hass.states.get(prefix + "kund_innen_vor_mir").state == "3"
+    for name, utc in (
+        ("lieferfenster_start", "13:00"),
+        ("lieferfenster_ende", "15:00"),
+        ("erwartete_ankunft_start", "13:10"),
+        ("erwartete_ankunft_ende", "13:30"),
+    ):
+        assert hass.states.get(prefix + name).state == f"2030-01-02T{utc}:00+00:00"
+
+
+async def test_detail_sensors_unknown_before_tracking(hass):
+    entry = make_entry(hass)
+    with patch_api("open"):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert hass.states.get("sensor.rewe_lieferung_status").state == "Bestellt"
+    assert hass.states.get("sensor.rewe_lieferung_kund_innen_vor_mir").state == "unknown"
+
+
+async def test_old_entry_shows_notice_and_stays_untouched(hass):
+    data = {"zip_code": "12345", "webhook_id": "abc"}
+    entry = MockConfigEntry(domain=DOMAIN, version=1, data=data)
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+
+    assert entry.state is ConfigEntryState.MIGRATION_ERROR
+    assert (entry.version, dict(entry.data)) == (1, data)
+    notices = hass.data["persistent_notification"]
+    assert f"{DOMAIN}_{entry.entry_id}_migrate" in notices
+
+
+async def test_expired_session_in_code_step_returns_to_login(hass, caplog):
+    flow = await start_flow(hass)
+    with patch_login(side_effect=api.ReweSecondFactorRequired):
+        result = await hass.config_entries.flow.async_configure(flow["flow_id"], LOGIN)
+    assert result["step_id"] == "code"
+    with patch.object(
+        api.ReweLoginSession,
+        "async_submit_code",
+        AsyncMock(side_effect=api.ReweSessionExpired),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], {"code": "1"}
+        )
+    assert result["step_id"] == "auth"
+    assert result["errors"] == {"base": "session_expired"}
+    assert "aiohttp session" not in caplog.text
+
+
+async def test_abort_closes_login_session(hass):
+    flow = await start_flow(hass)
+    with patch_login(side_effect=api.ReweSecondFactorRequired):
+        await hass.config_entries.flow.async_configure(flow["flow_id"], LOGIN)
+    session = hass.config_entries.flow._progress[flow["flow_id"]]._http
+    assert not session.closed
+    hass.config_entries.flow.async_abort(flow["flow_id"])
+    assert session.closed
+
+
+@pytest.mark.parametrize(
+    ("account", "reason"),
+    [("konto-1", "reauth_successful"), ("konto-2", "wrong_account")],
+)
+async def test_reauth_checks_account(hass, account, reason):
+    entry = make_entry(hass)
+    before = dict(entry.data)
+    new = {**make_tokens(account), "refresh_token": "neu"}
+    with patch_api():
+        flow = await entry.start_reauth_flow(hass)
+        with patch_login(return_value=new):
+            result = await hass.config_entries.flow.async_configure(
+                flow["flow_id"], LOGIN
+            )
+        await hass.async_block_till_done()
+    assert result["reason"] == reason
+    if account == "konto-1":
+        assert entry.data["refresh_token"] == "neu"
+    else:
+        assert dict(entry.data) == before

@@ -45,7 +45,8 @@
     },
     "abort": {
       "already_configured": "This REWE account is already configured.",
-      "reauth_successful": "Sign-in renewed successfully."
+      "reauth_successful": "Sign-in renewed successfully.",
+      "wrong_account": "This is a different REWE account. Please sign in with the account this entry was set up with."
     }
   },
   "options": {

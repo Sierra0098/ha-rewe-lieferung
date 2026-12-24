@@ -27,10 +27,13 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.SENSOR]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Integration aus einem Config Entry einrichten."""
-    if CONF_REFRESH_TOKEN not in entry.data:
-        # Eintrag aus der Webhook-Version (<= 0.0.9): Login fehlt.
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Einträge der Webhook-Version (<= 0.0.9) lassen sich nicht übernehmen.
+
+    Login und Zertifikat fehlen dort. Der Eintrag bleibt absichtlich unverändert,
+    damit eine Rückkehr zu 0.0.9 möglich ist.
+    """
+    if entry.version == 1:
         persistent_notification.async_create(
             hass,
             (
@@ -41,7 +44,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             title="REWE Lieferung: Neu einrichten",
             notification_id=f"{DOMAIN}_{entry.entry_id}_migrate",
         )
-        raise ConfigEntryError("Alte Konfiguration ohne Login, bitte neu einrichten")
+    return False
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Integration aus einem Config Entry einrichten."""
 
     def _store_tokens(tokens: dict[str, str]) -> None:
         hass.config_entries.async_update_entry(entry, data={**entry.data, **tokens})

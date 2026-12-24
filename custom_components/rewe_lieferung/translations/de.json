@@ -45,7 +45,8 @@
     },
     "abort": {
       "already_configured": "Dieses REWE-Konto ist bereits eingerichtet.",
-      "reauth_successful": "Anmeldung erfolgreich erneuert."
+      "reauth_successful": "Anmeldung erfolgreich erneuert.",
+      "wrong_account": "Das ist ein anderes REWE-Konto. Bitte mit dem Konto anmelden, mit dem dieser Eintrag eingerichtet wurde."
     }
   },
   "options": {

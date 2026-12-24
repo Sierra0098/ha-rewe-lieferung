@@ -119,15 +119,18 @@ class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         return await self.async_step_auth()
 
-    async def _async_close_login(self) -> None:
+    @callback
+    def _async_close_login(self) -> None:
         if self._http is not None:
-            await self._http.close()
+            # HA teilt den Connector zwischen Sessions: detach() statt close()
+            self._http.detach()
         self._http = None
         self._login = None
 
-    async def async_remove(self) -> None:
+    @callback
+    def async_remove(self) -> None:
         """Flow wurde beendet oder abgebrochen: Login-Session schließen."""
-        await self._async_close_login()
+        self._async_close_login()
 
     async def async_step_auth(
         self, user_input: dict[str, Any] | None = None
@@ -135,10 +138,12 @@ class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
         """Schritt 1: E-Mail und Passwort (das Passwort wird nicht gespeichert)."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            await self._async_close_login()
+            self._async_close_login()
             # Eigene Session mit eigenem Cookie-Jar, bleibt bis zum Code-Schritt offen
             self._http = async_create_clientsession(
-                self.hass, cookie_jar=aiohttp.CookieJar(unsafe=True)
+                self.hass,
+                auto_cleanup=False,
+                cookie_jar=aiohttp.CookieJar(unsafe=True),
             )
             self._login = ReweLoginSession(self._http)
             try:
@@ -151,14 +156,14 @@ class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "invalid_auth"
             except ReweLoginNotPossible as err:
                 _LOGGER.info("Automatischer REWE-Login nicht möglich: %s", err)
-                await self._async_close_login()
+                self._async_close_login()
                 return await self.async_step_auth_manual()
             except ReweAuthError:
                 errors["base"] = "auth_failed"
             except ReweApiError:
                 errors["base"] = "cannot_connect"
             else:
-                await self._async_close_login()
+                self._async_close_login()
                 return await self._async_finish(tokens)
 
         return self.async_show_form(
@@ -183,7 +188,7 @@ class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
             except ReweInvalidCode:
                 errors["base"] = "invalid_code"
             except ReweSessionExpired:
-                await self._async_close_login()
+                self._async_close_login()
                 errors["base"] = "session_expired"
                 return self.async_show_form(
                     step_id="auth",
@@ -194,14 +199,14 @@ class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
             except ReweLoginNotPossible as err:
                 _LOGGER.info("REWE-Code-Schritt nicht möglich: %s", err)
-                await self._async_close_login()
+                self._async_close_login()
                 return await self.async_step_auth_manual()
             except ReweAuthError:
                 errors["base"] = "auth_failed"
             except ReweApiError:
                 errors["base"] = "cannot_connect"
             else:
-                await self._async_close_login()
+                self._async_close_login()
                 return await self._async_finish(tokens)
 
         return self.async_show_form(
@@ -244,14 +249,17 @@ class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def _async_finish(self, tokens: dict[str, str]) -> FlowResult:
+        subject = jwt_payload(tokens[CONF_ACCESS_TOKEN]).get("sub")
         if self._reauth_entry is not None:
+            known = self._reauth_entry.unique_id
+            if known and subject and subject != known:
+                return self.async_abort(reason="wrong_account")
             self.hass.config_entries.async_update_entry(
                 self._reauth_entry, data={**self._reauth_entry.data, **tokens}
             )
             await self.hass.config_entries.async_reload(self._reauth_entry.entry_id)
             return self.async_abort(reason="reauth_successful")
 
-        subject = jwt_payload(tokens[CONF_ACCESS_TOKEN]).get("sub")
         if subject:
             await self.async_set_unique_id(subject)
             self._abort_if_unique_id_configured()
