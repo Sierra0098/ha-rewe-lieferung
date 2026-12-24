@@ -39,17 +39,18 @@ den Optionen einstellbar.
 Verifiziert (echter Account): Token-Login/Refresh, `orders/history` + Details mit
 curl und Zertifikat, Statusfolge und Zeitfenster aus gelieferten Bestellungen.
 Offen / ungetestet:
-1. Passwort-Login + E-Mail-Code-Formular gegen das echte REWE-Keycloak (nur gegen
-   Mock getestet; Feldnamen/Captcha unbekannt). Fehlerfall -> Parser in
-   `parse_login_form` / `parse_code_form` anpassen. Am 2026-12-24 antwortete die
-   Login-Seite einem Abruf aus einem Rechenzentrum mit einer Cloudflare-Prüfung
-   (HTTP 403, `cf-mitigated: challenge`). Von einem Heimanschluss ungeprüft. Kommt sie
-   auch dort, bleibt nur der manuelle Weg (`auth_manual`).
+1. ERLEDIGT am 2026-12-24: Passwort-Login + E-Mail-Code gegen das echte REWE-Keycloak
+   hat in Jons HA funktioniert (automatischer Weg, nicht `auth_manual`). Die
+   Cloudflare-Prüfung, die bei einem Abruf aus einem Rechenzentrum kam
+   (HTTP 403, `cf-mitigated: challenge`), trat an Jons Heimanschluss also nicht auf.
+   Bei Parser-Problemen weiter `parse_login_form` / `parse_code_form` anpassen.
 2. `isOpen: true` und `tracking`-Feld bei laufender Lieferung noch nie gesehen.
 3. Ob wannkommt.rewe.de mit der Bestellnummer antwortet.
 4. Ob aiohttp mit Client-Zertifikat von Cloudflare akzeptiert wird (sonst curl-Fallback).
-5. Ganze HA-Integration noch nicht in Jons HA gelaufen (nur Tests mit dem
-   HA-Testpaket und nachgestellten REWE-Antworten).
+5. In Jons HA laufen Einrichtung und Login (2026-12-24). Offen bleibt der Abruf der
+   echten Bestelldaten (`orders/history` + Details per Zertifikat über aiohttp, Punkt 4)
+   und die wannkommt-Daten (Punkte 2, 3) – wird bei Jons nächster echter Bestellung
+   geprüft.
 
 ## Tests
 - `tests/test_api.py` – ohne Home Assistant, nur `aiohttp` und `pytest`: Login gegen ein
