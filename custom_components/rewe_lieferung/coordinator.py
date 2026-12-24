@@ -2,211 +2,145 @@
 from __future__ import annotations
 
 import logging
-import re
 from datetime import timedelta
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .api import (
+    ReweApiError,
+    ReweAuthError,
+    ReweClient,
+    current_status,
+    find_open_orders,
+    find_tracking_id,
+    parse_slot,
+)
 from .const import (
-    CONF_SCAN_INTERVAL,
-    CONF_SLOW_SCAN_INTERVAL,
-    CONF_ZIP_CODE,
-    DEFAULT_SCAN_INTERVAL,
-    DEFAULT_SLOW_SCAN_INTERVAL,
-    DELIVERY_ID_TTL,
+    DEFAULT_INTERVALS,
     DOMAIN,
-    FIELD_CANCEL_REASON,
-    FIELD_CUSTOMERS_BEFORE_ME,
-    FIELD_DELAY_CLASS,
-    FIELD_DRIVER_LOCATION,
-    FIELD_ETA_ROUNDED,
-    FIELD_EXPECTED_ARRIVAL_END,
-    FIELD_EXPECTED_ARRIVAL_START,
-    FIELD_MAP_DETAILS,
-    FIELD_ORDER_CREATED_TIMESTAMP,
-    FIELD_ORDER_STATUS_LIST,
-    FIELD_ORDER_VALUE,
-    FIELD_SHOP_ORDER_ID,
-    FIELD_STATUS,
-    FIELD_STATUS_TIMESTAMP,
-    FIELD_TIME_SLOT_END,
-    FIELD_TIME_SLOT_START,
-    REWE_API_URL,
+    MIN_INTERVAL,
+    NOTIFICATION_REAUTH,
+    POLL_IDLE,
+    POLL_OPEN,
     STATUS_NO_DELIVERY,
-    TERMINAL_STATUSES,
+    STATUS_TO_POLL_KEY,
+    WANNKOMMT_FROM_STATUSES,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
-TRACKING_ID_RE = re.compile(r"wannkommt\.rewe\.de/([A-Za-z0-9\-_]+)")
-ORDER_NUMBER_RE = re.compile(
-    r"(?:Bestellnummer|Bestell-?Nr\.?|Auftragsnummer|Order-?Nr\.?|Order[- ]?ID)"
-    r"[:\s]+([A-Za-z0-9\-]+)",
-    re.IGNORECASE,
-)
-
-SOURCE_SMS = "sms"
-SOURCE_EMAIL = "email"
-
 
 class ReweLieferungCoordinator(DataUpdateCoordinator[dict]):
-    """Fragt den REWE-Lieferstatus für die zuletzt per Webhook empfangene
-    Tracking-ID ab. Pollt schnell am Liefertag (Signal: SMS empfangen) und
-    langsam davor (Signal: nur die Bestell-Mail empfangen)."""
+    """Fragt die offenen Bestellungen des REWE-Accounts ab.
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    Das Abfrageintervall richtet sich nach dem aktuellen Bestellstatus und ist
+    in den Optionen pro Status einstellbar.
+    """
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: ReweClient) -> None:
         self.entry = entry
-        self._delivery_id: str | None = None
-        self._received_at = None
-        self._source: str | None = None
-
-        self._fast_interval = timedelta(
-            seconds=entry.options.get(
-                CONF_SCAN_INTERVAL,
-                entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-            )
-        )
-        self._slow_interval = timedelta(
-            seconds=entry.options.get(
-                CONF_SLOW_SCAN_INTERVAL,
-                entry.data.get(CONF_SLOW_SCAN_INTERVAL, DEFAULT_SLOW_SCAN_INTERVAL),
-            )
-        )
-
+        self.client = client
+        # Wird vom Update-Listener genutzt, um Token-Updates (data) von
+        # Options-Änderungen zu unterscheiden.
+        self.options_snapshot: dict = dict(entry.options)
         super().__init__(
             hass,
             _LOGGER,
             name=DOMAIN,
-            update_interval=self._slow_interval,
+            config_entry=entry,
+            update_interval=self._interval_for(None),
         )
 
-    @property
-    def zip_code(self) -> str:
-        return self.entry.data[CONF_ZIP_CODE]
-
-    def _apply_interval_for_source(self) -> None:
-        """Stellt das Poll-Intervall passend zur zuletzt bekannten Quelle ein."""
-        new_interval = (
-            self._fast_interval if self._source == SOURCE_SMS else self._slow_interval
-        )
-        if new_interval != self.update_interval:
-            _LOGGER.debug(
-                "Poll-Intervall auf %s gesetzt (Quelle: %s)", new_interval, self._source
-            )
-        self.update_interval = new_interval
-
-    def handle_incoming_text(self, text: str) -> bool:
-        """Wird vom Webhook mit rohem Text aufgerufen (SMS oder E-Mail).
-
-        Sucht zuerst nach einem vollständigen wannkommt.rewe.de-Link
-        (SMS, kommt kurz vor der Lieferung -> schnelles Polling). Falls
-        keiner gefunden wird, versucht es alternativ, eine Bestellnummer
-        aus einer Bestellbestätigungs-Mail zu extrahieren (kommt direkt
-        nach der Bestellung -> langsames Polling, da Liefertag noch fern).
-        Gibt True zurück, wenn eine ID gefunden wurde.
-        """
-        match = TRACKING_ID_RE.search(text)
-        if match:
-            new_id = match.group(1)
-            source = SOURCE_SMS
-            source_label = "SMS-Link"
+    def _interval_for(self, status: str | None) -> timedelta:
+        if status is None:
+            key = POLL_IDLE
         else:
-            match = ORDER_NUMBER_RE.search(text)
-            if not match:
-                _LOGGER.debug("Keine REWE-Tracking-ID/Bestellnummer im Text gefunden")
-                return False
-            new_id = match.group(1)
-            source = SOURCE_EMAIL
-            source_label = "Bestellnummer (E-Mail)"
+            key = STATUS_TO_POLL_KEY.get(status, POLL_OPEN)
+        seconds = self.entry.options.get(key, DEFAULT_INTERVALS[key])
+        return timedelta(seconds=max(int(seconds), MIN_INTERVAL))
 
-        self._delivery_id = new_id
-        self._received_at = dt_util.utcnow()
-        self._source = source
-        self._apply_interval_for_source()
-        _LOGGER.info("Neue REWE-Tracking-ID empfangen (%s): %s", source_label, new_id)
-        self.hass.async_create_task(self.async_request_refresh())
-        return True
-
-    def _delivery_id_is_valid(self) -> bool:
-        if self._delivery_id is None or self._received_at is None:
-            return False
-        return dt_util.utcnow() - self._received_at < DELIVERY_ID_TTL
+    def _notification_id(self) -> str:
+        return NOTIFICATION_REAUTH.format(entry_id=self.entry.entry_id)
 
     async def _async_update_data(self) -> dict:
-        if not self._delivery_id_is_valid():
-            self._source = None
-            self._apply_interval_for_source()
-            return {"status": STATUS_NO_DELIVERY}
-        return await self._fetch_delivery_status(self._delivery_id)
-
-    async def _fetch_delivery_status(self, delivery_id: str) -> dict:
-        session = async_get_clientsession(self.hass)
-        url = REWE_API_URL.format(delivery_id=delivery_id)
         try:
-            async with session.post(
-                url,
-                headers={"Accept": "application/json, text/plain, */*"},
-                json={"zipCode": self.zip_code},
-            ) as response:
-                response.raise_for_status()
-                delivery = await response.json(content_type=None)
-        except Exception as err:  # noqa: BLE001
-            raise UpdateFailed(f"REWE-Status konnte nicht geladen werden: {err}") from err
+            data = await self._async_fetch()
+        except ReweAuthError as err:
+            persistent_notification.async_create(
+                self.hass,
+                (
+                    "Die Anmeldung bei REWE ist abgelaufen. Bitte unter "
+                    "**Einstellungen → Geräte & Dienste → REWE Lieferung** "
+                    "auf **Neu konfigurieren** klicken und erneut anmelden."
+                ),
+                title="REWE Lieferung: Anmeldung erforderlich",
+                notification_id=self._notification_id(),
+            )
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except ReweApiError as err:
+            raise UpdateFailed(str(err)) from err
 
-        # ACHTUNG: delivery["address"] enthält Name, Straße, PLZ und
-        # Koordinaten der Lieferadresse. Wird absichtlich NICHT ausgelesen
-        # und landet dadurch nicht in Entitäten/Attributen - taucht aber
-        # weiterhin in dieser Debug-Logzeile auf (siehe README, Datenschutz-
-        # Hinweis).
-        _LOGGER.debug("REWE Rohantwort für %s: %s", delivery_id, delivery)
+        persistent_notification.async_dismiss(self.hass, self._notification_id())
+        self.update_interval = self._interval_for(data.get("order_status"))
+        data["poll_interval_s"] = int(self.update_interval.total_seconds())
+        return data
+
+    async def _async_fetch(self) -> dict:
+        history = await self.client.async_orders_history()
+        open_orders = find_open_orders(history)
+        if not open_orders:
+            return {"status": STATUS_NO_DELIVERY, "open_orders": 0}
+
+        order = open_orders[0]
+        order_id = order["orderId"]
+        sub = (order.get("subOrders") or [{}])[0]
+        slot = sub.get("timeSlot") or {}
+        tz = dt_util.DEFAULT_TIME_ZONE
+
+        detail = None
+        try:
+            detail = await self.client.async_order_detail(order_id)
+        except ReweApiError as err:
+            _LOGGER.debug("Bestelldetails nicht verfügbar, nutze Verlauf: %s", err)
+        status, since = current_status(detail, sub.get("status"))
 
         result: dict = {
-            "delivery_id": delivery_id,
-            "tracking_id_received_at": self._received_at.isoformat()
-            if self._received_at
-            else None,
-            "source": self._source,
+            "status": status or "open",
+            "order_status": status or "open",
+            "order_id": order_id,
+            "open_orders": len(open_orders),
+            "status_since": since,
+            "time_slot_start": parse_slot(slot.get("firstSlotDate"), tz),
+            "time_slot_end": parse_slot(slot.get("lastSlotDate"), tz),
         }
 
-        order_status_list = delivery.get(FIELD_ORDER_STATUS_LIST) or []
-        result["status"] = (
-            order_status_list[0][FIELD_STATUS]
-            if order_status_list
-            else delivery.get(FIELD_STATUS, STATUS_NO_DELIVERY)
-        )
-        result["order_status_list"] = order_status_list
-
-        result["shop_order_id"] = delivery.get(FIELD_SHOP_ORDER_ID)
-        result["order_value"] = delivery.get(FIELD_ORDER_VALUE)
-        result["order_created_at"] = delivery.get(FIELD_ORDER_CREATED_TIMESTAMP)
-        result["time_slot_start"] = delivery.get(FIELD_TIME_SLOT_START)
-        result["time_slot_end"] = delivery.get(FIELD_TIME_SLOT_END)
-        result["expected_arrival_start"] = delivery.get(FIELD_EXPECTED_ARRIVAL_START)
-        result["expected_arrival_end"] = delivery.get(FIELD_EXPECTED_ARRIVAL_END)
-        result["cancel_reason"] = delivery.get(FIELD_CANCEL_REASON)
-        result["delay_class"] = delivery.get(FIELD_DELAY_CLASS)
-        result["eta_rounded"] = delivery.get(FIELD_ETA_ROUNDED)
-        result["status_timestamp"] = delivery.get(FIELD_STATUS_TIMESTAMP)
-        result["customers_before_me"] = delivery.get(FIELD_CUSTOMERS_BEFORE_ME)
-
-        map_details = delivery.get(FIELD_MAP_DETAILS) or {}
-        driver_location = map_details.get(FIELD_DRIVER_LOCATION) or {}
-        result["driver_latitude"] = driver_location.get("latitude")
-        result["driver_longitude"] = driver_location.get("longitude")
-
-        if result["status"] in TERMINAL_STATUSES:
-            _LOGGER.info(
-                "Lieferung %s abgeschlossen (%s), Tracking-ID wird zurückgesetzt",
-                delivery_id,
-                result["status"],
-            )
-            self._delivery_id = None
-            self._received_at = None
-            self._source = None
-            self._apply_interval_for_source()
-
+        if result["order_status"] in WANNKOMMT_FROM_STATUSES:
+            await self._async_add_wannkommt(result, order_id, detail)
         return result
+
+    async def _async_add_wannkommt(self, result: dict, order_id: str, detail: dict | None) -> None:
+        """Ergänzt Tracking-Daten (Kunden vor dir, ETA) aus wannkommt.rewe.de."""
+        tracking_id = find_tracking_id(detail)
+        source = "tracking_link"
+        if tracking_id is None:
+            tracking_id, source = order_id, "bestellnummer"
+        tracking = await self.client.async_wannkommt(tracking_id)
+        if not tracking:
+            result["wannkommt"] = "nicht verfügbar"
+            return
+        result["wannkommt"] = "ok"
+        result["wannkommt_quelle"] = source
+        status_list = tracking.get("orderStatusList") or []
+        if status_list:
+            result["wannkommt_status"] = status_list[0].get("status")
+        if tracking.get("customersBeforeMe") is not None:
+            result["customers_before"] = tracking["customersBeforeMe"]
+        if tracking.get("expectedArrivalIntervalStart"):
+            result["expected_arrival_start"] = tracking["expectedArrivalIntervalStart"]
+        if tracking.get("expectedArrivalIntervalEnd"):
+            result["expected_arrival_end"] = tracking["expectedArrivalIntervalEnd"]

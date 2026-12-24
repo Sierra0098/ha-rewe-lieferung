@@ -3,22 +3,62 @@
     "step": {
       "user": {
         "title": "REWE Lieferung einrichten",
-        "description": "Nach dem Einrichten erhältst du eine Webhook-URL, an die du die REWE-Liefer-SMS automatisch weiterleiten kannst (z.B. über MacroDroid).",
+        "description": "Gib deine Postleitzahl und die Pfade zum Client-Zertifikat (Zertifikat und Schlüssel als PEM-Dateien) an. Die Dateien müssen für Home Assistant lesbar sein, z. B. in `/config/rewe/`.",
         "data": {
-          "zip_code": "Postleitzahl"
+          "zip_code": "Postleitzahl",
+          "cert_path": "Pfad zum Zertifikat (cert.pem)",
+          "key_path": "Pfad zum Schlüssel (key.pem)"
+        }
+      },
+      "auth": {
+        "title": "Bei REWE anmelden",
+        "description": "Melde dich mit deinem REWE-Konto an. Danach schickt REWE dir einen Code per E-Mail, den du im nächsten Schritt eingibst. Das Passwort wird nur für diese Anmeldung verwendet und nicht gespeichert.",
+        "data": {
+          "email": "E-Mail",
+          "password": "Passwort"
+        }
+      },
+      "auth_manual": {
+        "title": "Anmeldung im Browser",
+        "description": "Die automatische Anmeldung war nicht möglich (z. B. wegen einer Sicherheitsabfrage).\n\n1. [REWE-Login öffnen]({login_url}) (am besten in Chrome) und anmelden.\n2. Danach bleibt der Browser auf einer leeren Seite oder meldet einen Fehler – das ist normal.\n3. Öffne die Entwicklertools (F12 → Netzwerk) und kopiere die Adresse der fehlgeschlagenen Anfrage, die mit `de.rewe.app://redirect?` beginnt.\n4. Füge sie unten ein. Mach das zügig, der Code ist nur kurz gültig.",
+        "data": {
+          "redirect_url": "Adresse (de.rewe.app://redirect?…)"
+        }
+      },
+      "code": {
+        "title": "Code aus der E-Mail",
+        "description": "REWE hat dir einen Bestätigungscode per E-Mail geschickt. Gib ihn hier ein. Das dauert oft nur einen Moment, der Code ist nur kurz gültig.",
+        "data": {
+          "code": "Code"
         }
       }
     },
+    "error": {
+      "cert_not_found": "Zertifikat oder Schlüssel nicht gefunden. Pfade prüfen.",
+      "cert_invalid": "Zertifikat und Schlüssel passen nicht zusammen oder sind kein gültiges PEM.",
+      "invalid_url": "In der Adresse wurde kein Code gefunden. Es muss eine Adresse mit `code=` sein.",
+      "auth_failed": "REWE hat den Code abgelehnt (abgelaufen oder schon benutzt). Bitte mit dem neuen Link erneut anmelden.",
+      "cannot_connect": "REWE ist nicht erreichbar. Später erneut versuchen.",
+      "invalid_auth": "E-Mail oder Passwort falsch.",
+      "invalid_code": "Der Code wurde abgelehnt. Bitte noch einmal prüfen.",
+      "session_expired": "Die Anmeldung bei REWE ist abgelaufen. Bitte neu anmelden, du bekommst einen neuen Code."
+    },
     "abort": {
-      "already_configured": "Bereits konfiguriert"
+      "already_configured": "Dieses REWE-Konto ist bereits eingerichtet.",
+      "reauth_successful": "Anmeldung erfolgreich erneuert."
     }
   },
   "options": {
     "step": {
       "init": {
+        "title": "Abfrageintervalle je Status",
+        "description": "Wie oft (in Sekunden, mindestens 60) soll REWE abgefragt werden, solange die Bestellung im jeweiligen Status ist?",
         "data": {
-          "scan_interval": "Abfrageintervall (Sekunden)",
-          "slow_scan_interval": "Langsames Abfrageintervall vor dem Liefertag (Sekunden)"
+          "poll_idle": "Keine offene Bestellung (Suche nach neuen Bestellungen)",
+          "poll_open": "Bestellt (vor dem Packen)",
+          "poll_inPicking": "Wird gepackt",
+          "poll_pickingCompleted": "Eingepackt",
+          "poll_inDelivery": "Unterwegs"
         }
       }
     }

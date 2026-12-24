@@ -2,23 +2,63 @@
   "config": {
     "step": {
       "user": {
-        "title": "REWE Lieferung einrichten",
-        "description": "Nach dem Einrichten erhältst du eine Webhook-URL, an die du die REWE-Liefer-SMS automatisch weiterleiten kannst (z.B. über MacroDroid).",
+        "title": "Set up REWE Lieferung",
+        "description": "Enter your ZIP code and the paths to the client certificate (certificate and key as PEM files). The files must be readable by Home Assistant, e.g. in `/config/rewe/`.",
         "data": {
-          "zip_code": "Postleitzahl"
+          "zip_code": "ZIP code",
+          "cert_path": "Path to certificate (cert.pem)",
+          "key_path": "Path to key (key.pem)"
+        }
+      },
+      "auth": {
+        "title": "Sign in to REWE",
+        "description": "Sign in with your REWE account. REWE will then email you a code that you enter in the next step. The password is only used for this sign-in and is not stored.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      },
+      "auth_manual": {
+        "title": "Sign in via browser",
+        "description": "Automatic sign-in was not possible (e.g. because of a security check).\n\n1. [Open REWE login]({login_url}) (Chrome recommended) and sign in.\n2. Afterwards the browser stays on a blank page or shows an error - that is expected.\n3. Open the developer tools (F12 → Network) and copy the address of the failed request starting with `de.rewe.app://redirect?`.\n4. Paste it below. Do this quickly, the code is only valid for a short time.",
+        "data": {
+          "redirect_url": "Address (de.rewe.app://redirect?…)"
+        }
+      },
+      "code": {
+        "title": "Code from the email",
+        "description": "REWE emailed you a verification code. Enter it here. The code is only valid for a short time.",
+        "data": {
+          "code": "Code"
         }
       }
     },
+    "error": {
+      "cert_not_found": "Certificate or key not found. Check the paths.",
+      "cert_invalid": "Certificate and key do not match or are not valid PEM files.",
+      "invalid_url": "No code found in the address. It must contain `code=`.",
+      "auth_failed": "REWE rejected the code (expired or already used). Please sign in again with the new link.",
+      "cannot_connect": "Cannot reach REWE. Try again later.",
+      "invalid_auth": "Wrong email or password.",
+      "invalid_code": "The code was rejected. Please check it and try again.",
+      "session_expired": "The REWE sign-in expired. Please sign in again, you will get a new code."
+    },
     "abort": {
-      "already_configured": "Bereits konfiguriert"
+      "already_configured": "This REWE account is already configured.",
+      "reauth_successful": "Sign-in renewed successfully."
     }
   },
   "options": {
     "step": {
       "init": {
+        "title": "Polling interval per status",
+        "description": "How often (seconds, minimum 60) should REWE be queried while the order is in the given status?",
         "data": {
-          "scan_interval": "Abfrageintervall (Sekunden)",
-          "slow_scan_interval": "Langsames Abfrageintervall vor dem Liefertag (Sekunden)"
+          "poll_idle": "No open order (looking for new orders)",
+          "poll_open": "Ordered (before picking)",
+          "poll_inPicking": "Being picked",
+          "poll_pickingCompleted": "Picked",
+          "poll_inDelivery": "On the way"
         }
       }
     }

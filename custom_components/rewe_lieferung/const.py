@@ -1,65 +1,69 @@
 """Konstanten für die REWE Lieferung Integration."""
-from datetime import timedelta
+from __future__ import annotations
 
 DOMAIN = "rewe_lieferung"
 
+# --- Config-Entry-Daten -----------------------------------------------------
 CONF_ZIP_CODE = "zip_code"
-CONF_WEBHOOK_ID = "webhook_id"
-CONF_SCAN_INTERVAL = "scan_interval"
-CONF_SLOW_SCAN_INTERVAL = "slow_scan_interval"
+CONF_CERT_PATH = "cert_path"
+CONF_KEY_PATH = "key_path"
+CONF_ACCESS_TOKEN = "access_token"
+CONF_REFRESH_TOKEN = "refresh_token"
 
-DEFAULT_SCAN_INTERVAL = 300  # Sekunden, aktiv sobald die SMS (Liefertag) da war
-DEFAULT_SLOW_SCAN_INTERVAL = 3600  # Sekunden, aktiv wenn nur die Bestell-Mail da ist
-MIN_SCAN_INTERVAL = 60
+# --- REWE-Endpunkte (Mobile-App-API) ---------------------------------------
+AUTH_URL = "https://account.rewe.de/realms/sso/protocol/openid-connect/auth"
+TOKEN_URL = "https://account.rewe.de/realms/sso/protocol/openid-connect/token"
+API_BASE = "https://mobile-clients-api.rewe.de/api"
+CLIENT_ID = "reweios"
+REDIRECT_URI = "de.rewe.app://redirect"
+SCOPE = "openid email customer offline_access profile"
+WANNKOMMT_URL = "https://wannkommt.rewe.de/api/delivery/{delivery_id}"
 
-# Sicherheitsnetz: falls REWE nie einen finalen Status (DELIVERED/CANCELLED)
-# meldet, verwerfen wir die ID trotzdem irgendwann, um nicht endlos eine tote
-# Bestellung abzufragen. Der eigentliche Reset passiert aber status-basiert.
-DELIVERY_ID_TTL = timedelta(hours=48)
-
+# --- Status -----------------------------------------------------------------
 STATUS_NO_DELIVERY = "NO_DELIVERY"
 
-# Status-Codes, bei denen die Bestellung abgeschlossen ist. Danach wird die
-# gemerkte Tracking-ID verworfen, damit der Sensor wieder "Keine Lieferung"
-# zeigt statt den alten Endstatus stehen zu lassen.
-TERMINAL_STATUSES = {"DELIVERED", "CANCELLED"}
-
-STATUS_LABELS_DE = {
-    "CREATED": "Bestellt",
-    "NOT_FIXED": "Wird gepackt",
-    "COMMISSION_STARTED": "Wird gepackt",
-    "LOADED": "Eingepackt",
-    "COMMISSIONED": "Eingepackt",
-    "STARTED": "Unterwegs",
-    "POSTPONED": "Unterwegs",
-    "APPROACHING_POSTPONED": "Gleich da",
-    "APPROACHING": "Gleich da",
-    "ARRIVED": "Am Haus angekommen",
-    "DELIVERED": "Geliefert",
-    "CANCELLED": "Storniert",
+# Bestellstatus der Mobile-API (statusTransitions) -> Anzeigetext
+ORDER_STATUS_LABELS_DE = {
+    "open": "Bestellt",
+    "inPicking": "Wird gepackt",
+    "pickingCompleted": "Eingepackt",
+    "inDelivery": "Unterwegs",
+    "delivered": "Geliefert",
     STATUS_NO_DELIVERY: "Keine Lieferung",
 }
 
-# Rohfeld-Namen aus der wannkommt.rewe.de-Antwort. Bestätigt durch echte
-# Debug-Log-Mitschnitte (siehe README) – KEINE Vermutungen mehr.
-FIELD_STATUS = "status"
-FIELD_SHOP_ORDER_ID = "shopOrderId"
-FIELD_ORDER_VALUE = "orderValue"
-FIELD_ORDER_CREATED_TIMESTAMP = "orderCreatedTimestamp"
-FIELD_TIME_SLOT_START = "timeSlotStart"
-FIELD_TIME_SLOT_END = "timeSlotEnd"
-FIELD_EXPECTED_ARRIVAL_START = "expectedArrivalIntervalStart"
-FIELD_EXPECTED_ARRIVAL_END = "expectedArrivalIntervalEnd"
-FIELD_CANCEL_REASON = "cancelReason"
-FIELD_DELAY_CLASS = "delayClass"
-FIELD_ETA_ROUNDED = "etaRounded"
-FIELD_STATUS_TIMESTAMP = "statusTimestamp"
-FIELD_CUSTOMERS_BEFORE_ME = "customersBeforeMe"
-FIELD_ORDER_STATUS_LIST = "orderStatusList"
-FIELD_MAP_DETAILS = "mapDetails"
-FIELD_DRIVER_LOCATION = "driverLocation"
-FIELD_ADDRESS = "address"  # wird bewusst NICHT ausgelesen (personenbezogen)
+# Zusatzstatus von wannkommt.rewe.de, die den Text "Unterwegs" verfeinern
+WANNKOMMT_STATUS_LABELS_DE = {
+    "APPROACHING": "Gleich da",
+    "APPROACHING_POSTPONED": "Gleich da",
+    "ARRIVED": "Am Haus angekommen",
+}
 
-REWE_API_URL = "https://wannkommt.rewe.de/api/delivery/{delivery_id}"
+# Ab diesen Bestellstatus wird zusätzlich wannkommt.rewe.de abgefragt
+WANNKOMMT_FROM_STATUSES = {"pickingCompleted", "inDelivery"}
 
-DEFAULT_UPDATE_INTERVAL = timedelta(seconds=DEFAULT_SCAN_INTERVAL)
+# --- Polling je Status (Sekunden) ------------------------------------------
+# Options-Schlüssel -> Standardwert. "idle" gilt, wenn keine Bestellung offen
+# ist, "open" für alle offenen Status ohne eigene Einstellung.
+POLL_IDLE = "poll_idle"
+POLL_OPEN = "poll_open"
+POLL_IN_PICKING = "poll_inPicking"
+POLL_PICKING_COMPLETED = "poll_pickingCompleted"
+POLL_IN_DELIVERY = "poll_inDelivery"
+
+DEFAULT_INTERVALS: dict[str, int] = {
+    POLL_IDLE: 1800,
+    POLL_OPEN: 3600,
+    POLL_IN_PICKING: 600,
+    POLL_PICKING_COMPLETED: 300,
+    POLL_IN_DELIVERY: 120,
+}
+STATUS_TO_POLL_KEY = {
+    "open": POLL_OPEN,
+    "inPicking": POLL_IN_PICKING,
+    "pickingCompleted": POLL_PICKING_COMPLETED,
+    "inDelivery": POLL_IN_DELIVERY,
+}
+MIN_INTERVAL = 60
+
+NOTIFICATION_REAUTH = f"{DOMAIN}_{{entry_id}}_reauth"

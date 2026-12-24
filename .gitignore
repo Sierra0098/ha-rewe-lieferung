@@ -1,0 +1,10 @@
+.DS_Store
+__pycache__/
+.pytest_cache/
+
+# Zertifikate und Schlüssel gehören nie ins Repo
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
