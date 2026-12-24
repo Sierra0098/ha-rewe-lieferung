@@ -5,15 +5,11 @@ DOMAIN = "rewe_lieferung"
 
 # --- Config-Entry-Daten -----------------------------------------------------
 CONF_ZIP_CODE = "zip_code"
-CONF_CERT_PATH = "cert_path"
-CONF_KEY_PATH = "key_path"
-CONF_CERT_PEM = "cert_pem"  # eingefügter Zertifikatstext, wird nicht gespeichert
-CONF_KEY_PEM = "key_pem"  # eingefügter Schlüsseltext, wird nicht gespeichert
 CONF_ACCESS_TOKEN = "access_token"
 CONF_REFRESH_TOKEN = "refresh_token"
 
-# Ablage der hochgeladenen Dateien, relativ zum HA-Konfigurationsordner
-CERT_DIR = (".storage", DOMAIN)
+# Unterordner der Integration mit dem beigelegten REWE-Client-Zertifikat
+CERT_DIRNAME = "rewe_cert"
 
 # --- REWE-Endpunkte (Mobile-App-API) ---------------------------------------
 AUTH_URL = "https://account.rewe.de/realms/sso/protocol/openid-connect/auth"

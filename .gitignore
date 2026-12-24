@@ -8,3 +8,7 @@ __pycache__/
 *.crt
 *.p12
 *.pfx
+
+# Ausnahme: das der Integration beigelegte REWE-Client-Zertifikat (aus korb, BSD-3)
+!custom_components/rewe_lieferung/rewe_cert/
+!custom_components/rewe_lieferung/rewe_cert/*.pem

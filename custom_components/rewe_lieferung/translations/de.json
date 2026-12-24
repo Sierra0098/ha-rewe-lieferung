@@ -3,11 +3,9 @@
     "step": {
       "user": {
         "title": "REWE Lieferung einrichten",
-        "description": "Gib deine Postleitzahl ein und füge das Client-Zertifikat und den zugehörigen Schlüssel als Text ein. REWE verlangt dieses Zertifikat der Mobile-App zusätzlich zu deinem Login.\n\nDie Dateien sind **nicht** Teil dieser Integration. Du kannst sie aus dem öffentlichen Projekt [korb](https://github.com/yannick-cw/korb) beziehen:\n```\ngit clone --depth 1 https://github.com/yannick-cw/korb.git /tmp/korb\n```\nÖffne danach aus `/tmp/korb/certs/mobile-clients-api.rewe.de/` die beiden Dateien in einem Texteditor und füge ihren Inhalt hier ein:\n- **Zertifikat**: `private.pem` (beginnt mit `-----BEGIN CERTIFICATE-----`)\n- **Schlüssel**: `private.key` (beginnt mit `-----BEGIN PRIVATE KEY-----`, ohne Passwort)\n\nEine evtl. vorangestellte Zeile `Bag Attributes` kannst du mitkopieren, sie wird entfernt. Home Assistant speichert beides nur lokal; gib den Schlüssel nicht weiter.\n\nHinweis: fremdes Zertifikat aus inoffizieller Quelle, die Nutzung der Mobile-API ist eine ToS-Grauzone. Nutzung auf eigene Verantwortung.",
+        "description": "Gib deine Postleitzahl ein. Das für die REWE-Mobile-API nötige Client-Zertifikat ist der Integration beigelegt, du musst nichts weiter bereitstellen.\n\nHinweis: Das Zertifikat stammt aus dem öffentlichen Projekt [korb](https://github.com/yannick-cw/korb) (BSD-3-Clause). Es ist ein Zertifikat der REWE-App; die Nutzung der inoffiziellen Mobile-API ist eine ToS-Grauzone. Nutzung auf eigene Verantwortung.",
         "data": {
-          "zip_code": "Postleitzahl",
-          "cert_pem": "Zertifikat (Inhalt von cert.pem / private.pem)",
-          "key_pem": "Schlüssel (Inhalt von key.pem / private.key)"
+          "zip_code": "Postleitzahl"
         }
       },
       "auth": {
@@ -34,8 +32,6 @@
       }
     },
     "error": {
-      "cert_not_found": "Die Dateien konnten nicht gelesen werden. Bitte beide noch einmal auswählen.",
-      "cert_invalid": "Zertifikat und Schlüssel passen nicht zusammen, sind kein gültiges PEM oder der Schlüssel hat ein Passwort. Bitte beide noch einmal auswählen.",
       "invalid_url": "In der Adresse wurde kein Code gefunden. Es muss eine Adresse mit `code=` sein.",
       "auth_failed": "REWE hat den Code abgelehnt (abgelaufen oder schon benutzt). Bitte mit dem neuen Link erneut anmelden.",
       "cannot_connect": "REWE ist nicht erreichbar. Später erneut versuchen.",

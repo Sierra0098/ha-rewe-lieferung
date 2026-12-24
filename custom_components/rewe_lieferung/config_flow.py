@@ -2,24 +2,19 @@
 from __future__ import annotations
 
 import logging
-import ssl
-import tempfile
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any
-from uuid import uuid4
 
 import aiohttp
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.aiohttp_client import (
     async_create_clientsession,
     async_get_clientsession,
 )
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig
 
 from .api import (
     ReweApiError,
@@ -35,15 +30,9 @@ from .api import (
     extract_code,
     generate_pkce,
     jwt_payload,
-    load_ssl_context,
 )
 from .const import (
-    CERT_DIR,
     CONF_ACCESS_TOKEN,
-    CONF_CERT_PEM,
-    CONF_CERT_PATH,
-    CONF_KEY_PEM,
-    CONF_KEY_PATH,
     CONF_REFRESH_TOKEN,
     CONF_ZIP_CODE,
     DEFAULT_INTERVALS,
@@ -58,61 +47,16 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-_PEM_FIELD = TextSelector(TextSelectorConfig(multiline=True))
-
-STEP_USER_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_ZIP_CODE): str,
-        vol.Required(CONF_CERT_PEM): _PEM_FIELD,
-        vol.Required(CONF_KEY_PEM): _PEM_FIELD,
-    }
-)
-
-
-def _normalize_pem(text: str) -> bytes:
-    """Eingefügten Text säubern: eine mögliche 'Bag Attributes'-Zeile vor dem
-    PEM-Block entfernen und mit genau einem Zeilenumbruch abschließen."""
-    marker = text.find("-----BEGIN")
-    if marker > 0:
-        text = text[marker:]
-    return text.strip().encode() + b"\n"
-
-
-def _validate_pem(cert_text: str, key_text: str) -> tuple[bytes, bytes]:
-    """Blockierend: eingefügtes Zertifikat/Schlüssel prüfen.
-
-    Schreibt den Text in temporäre Dateien und lädt ihn. Wirft ssl.SSLError
-    (unbrauchbar/verschlüsselt) oder OSError.
-    """
-    cert, key = _normalize_pem(cert_text), _normalize_pem(key_text)
-    with tempfile.TemporaryDirectory() as tmp:
-        cert_path = Path(tmp) / "cert.pem"
-        key_path = Path(tmp) / "key.pem"
-        cert_path.write_bytes(cert)
-        key_path.write_bytes(key)
-        load_ssl_context(str(cert_path), str(key_path))
-    return cert, key
-
-
-def _store_certificate(base: str, cert: bytes, key: bytes) -> dict[str, str]:
-    """Blockierend: Dateien nur für HA lesbar ablegen, gibt die Pfade zurück."""
-    folder = Path(base) / uuid4().hex
-    folder.mkdir(parents=True, mode=0o700)
-    paths = {CONF_CERT_PATH: folder / "cert.pem", CONF_KEY_PATH: folder / "key.pem"}
-    for path, content in zip(paths.values(), (cert, key), strict=True):
-        path.touch(mode=0o600)
-        path.write_bytes(content)
-    return {name: str(path) for name, path in paths.items()}
+STEP_USER_SCHEMA = vol.Schema({vol.Required(CONF_ZIP_CODE): str})
 
 
 class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Config Flow: PLZ + Zertifikat, dann REWE-Login (PKCE), Reauth analog."""
+    """Config Flow: PLZ, dann REWE-Login (PKCE). Reauth analog."""
 
     VERSION = 2
 
     def __init__(self) -> None:
         self._data: dict[str, Any] = {}
-        self._certificate: tuple[bytes, bytes] | None = None
         self._verifier: str | None = None
         self._challenge: str | None = None
         self._reauth_entry: ConfigEntry | None = None
@@ -122,27 +66,14 @@ class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        errors: dict[str, str] = {}
         if user_input is not None:
-            try:
-                self._certificate = await self.hass.async_add_executor_job(
-                    _validate_pem,
-                    user_input[CONF_CERT_PEM],
-                    user_input[CONF_KEY_PEM],
-                )
-            except ssl.SSLError:
-                errors["base"] = "cert_invalid"
-            except OSError:
-                errors["base"] = "cert_not_found"
-            else:
-                self._data = {CONF_ZIP_CODE: user_input[CONF_ZIP_CODE].strip()}
-                return await self.async_step_auth()
+            self._data = {CONF_ZIP_CODE: user_input[CONF_ZIP_CODE].strip()}
+            return await self.async_step_auth()
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(
                 STEP_USER_SCHEMA, user_input or {}
             ),
-            errors=errors,
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> FlowResult:
@@ -295,15 +226,10 @@ class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
         if subject:
             await self.async_set_unique_id(subject)
             self._abort_if_unique_id_configured()
-        assert self._certificate is not None
-        paths = await self.hass.async_add_executor_job(
-            _store_certificate, self.hass.config.path(*CERT_DIR), *self._certificate
-        )
         return self.async_create_entry(
             title="REWE Lieferung",
             data={
                 **self._data,
-                **paths,
                 CONF_ACCESS_TOKEN: tokens[CONF_ACCESS_TOKEN],
                 CONF_REFRESH_TOKEN: tokens[CONF_REFRESH_TOKEN],
             },

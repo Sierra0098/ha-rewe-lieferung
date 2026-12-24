@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import shutil
 import ssl
 from pathlib import Path
 
@@ -15,14 +14,16 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import ReweClient
 from .const import (
-    CERT_DIR,
+    CERT_DIRNAME,
     CONF_ACCESS_TOKEN,
-    CONF_CERT_PATH,
-    CONF_KEY_PATH,
     CONF_REFRESH_TOKEN,
     CONF_ZIP_CODE,
     DOMAIN,
 )
+
+# Das Client-Zertifikat der REWE-App liegt der Integration bei (siehe
+# rewe_cert/LICENSE, Herkunft yannick-cw/korb, BSD-3-Clause).
+_CERT_DIR = Path(__file__).parent / CERT_DIRNAME
 from .coordinator import ReweLieferungCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -58,8 +59,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     client = ReweClient(
         async_get_clientsession(hass),
-        entry.data[CONF_CERT_PATH],
-        entry.data[CONF_KEY_PATH],
+        str(_CERT_DIR / "cert.pem"),
+        str(_CERT_DIR / "key.pem"),
         entry.data[CONF_ZIP_CODE],
         entry.data[CONF_ACCESS_TOKEN],
         entry.data[CONF_REFRESH_TOKEN],
@@ -68,7 +69,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     try:
         await client.async_load_certificate()
     except (OSError, ssl.SSLError) as err:
-        raise ConfigEntryError(f"Client-Zertifikat nicht ladbar: {err}") from err
+        raise ConfigEntryError(
+            f"Beigelegtes REWE-Zertifikat nicht ladbar: {err}"
+        ) from err
 
     coordinator = ReweLieferungCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
@@ -86,12 +89,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data[DOMAIN].pop(entry.entry_id, None)
     return unload_ok
 
-
-async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Hochgeladenes Zertifikat löschen, selbst abgelegte Dateien nicht anfassen."""
-    folder = Path(entry.data.get(CONF_CERT_PATH, "")).parent
-    if folder.parent == Path(hass.config.path(*CERT_DIR)):
-        await hass.async_add_executor_job(shutil.rmtree, folder, True)
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
