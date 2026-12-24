@@ -2,7 +2,7 @@
 
 Custom Integration für Home Assistant (HACS), Domain `rewe_lieferung`, Sprache der
 UI/Texte: Deutsch (en als Zweitsprache). Version steht in
-`custom_components/rewe_lieferung/manifest.json` (aktuell 0.1.3).
+`custom_components/rewe_lieferung/manifest.json` (aktuell 0.1.4).
 
 ## Zweck
 Zeigt den Status offener REWE-Lieferbestellungen als Sensor. Login mit dem
@@ -17,7 +17,8 @@ den Optionen einstellbar.
   `orders/{id}` (statusTransitions), setzt das Intervall je Status, ergänzt ab
   `pickingCompleted` Daten von wannkommt.rewe.de. Auth-Fehler -> Mitteilung +
   `ConfigEntryAuthFailed` (Reauth).
-- `config_flow.py` – Schritte: user (PLZ, cert/key-Pfade) -> auth (E-Mail, Passwort)
+- `config_flow.py` – Schritte: user (PLZ, Upload cert/key, Ablage in
+  `.storage/rewe_lieferung/`) -> auth (E-Mail, Passwort)
   -> code (E-Mail-Code) -> Rückfall `auth_manual` (Redirect-URL einfügen). Reauth
   nutzt dieselben Schritte. Options-Flow: Intervalle je Status.
 - `sensor.py` – Status-Sensor mit Attributen, dazu Lieferfenster, erwartete Ankunft und

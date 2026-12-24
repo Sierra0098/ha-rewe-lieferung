@@ -363,7 +363,9 @@ class ReweLoginSession:
 def load_ssl_context(cert_path: str, key_path: str) -> ssl.SSLContext:
     """Blockierend! Im Executor aufrufen."""
     ctx = ssl.create_default_context()
-    ctx.load_cert_chain(cert_path, key_path)
+    # Leeres Passwort: ein verschlüsselter Schlüssel führt zu einem Fehler statt
+    # zu einer blockierenden Passwortabfrage im Terminal.
+    ctx.load_cert_chain(cert_path, key_path, password="")
     return ctx
 
 

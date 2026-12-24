@@ -28,7 +28,7 @@ liefert:
 
 * Home Assistant 2024.11 oder neuer
 * Client-Zertifikat der REWE-App für `mobile-clients-api.rewe.de` als zwei
-  PEM-Dateien (`cert.pem`, `key.pem`), lesbar für HA, z. B. in `/config/rewe/`.
+  PEM-Dateien (`cert.pem`, `key.pem`, Schlüssel ohne Passwort).
   Das Zertifikat liegt **nicht** in diesem Repo, du musst es selbst bereitstellen.
   Die Nutzung der inoffiziellen Mobile-API ist ein ToS-Graubereich – Nutzung auf
   eigene Verantwortung.
@@ -42,7 +42,9 @@ liefert:
 ## Einrichtung
 
 1. Einstellungen → Geräte & Dienste → Integration hinzufügen → **REWE Lieferung**
-2. Postleitzahl und Pfade zu `cert.pem` / `key.pem` eintragen
+2. Postleitzahl eintragen und `cert.pem` / `key.pem` hochladen. HA legt sie unter
+   `.storage/rewe_lieferung/` ab und löscht sie beim Entfernen der Integration. Sie
+   sind damit auch in HA-Backups enthalten.
 3. Anmeldung in zwei Schritten direkt in HA: erst E-Mail und Passwort deines
    REWE-Kontos, dann der Code, den REWE dir per E-Mail schickt. HA übernimmt
    den Browser-Login und speichert nur die Tokens, **nicht** das Passwort.

@@ -6,17 +6,20 @@ import ssl
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import aiohttp
 import voluptuous as vol
 
+from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.aiohttp_client import (
     async_create_clientsession,
     async_get_clientsession,
 )
+from homeassistant.helpers.selector import FileSelector, FileSelectorConfig
 
 from .api import (
     ReweApiError,
@@ -35,8 +38,11 @@ from .api import (
     load_ssl_context,
 )
 from .const import (
+    CERT_DIR,
     CONF_ACCESS_TOKEN,
+    CONF_CERT_FILE,
     CONF_CERT_PATH,
+    CONF_KEY_FILE,
     CONF_KEY_PATH,
     CONF_REFRESH_TOKEN,
     CONF_ZIP_CODE,
@@ -52,27 +58,39 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-DEFAULT_CERT_PATH = "/config/rewe/cert.pem"
-DEFAULT_KEY_PATH = "/config/rewe/key.pem"
+_PEM_SELECTOR = FileSelector(FileSelectorConfig(accept=".pem,.crt,.cer,.key"))
 
 STEP_USER_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_ZIP_CODE): str,
-        vol.Required(CONF_CERT_PATH, default=DEFAULT_CERT_PATH): str,
-        vol.Required(CONF_KEY_PATH, default=DEFAULT_KEY_PATH): str,
+        vol.Required(CONF_CERT_FILE): _PEM_SELECTOR,
+        vol.Required(CONF_KEY_FILE): _PEM_SELECTOR,
     }
 )
 
 
-def _check_certificate(cert_path: str, key_path: str) -> str | None:
-    """Blockierend: gibt einen Fehlerschlüssel oder None zurück."""
-    if not Path(cert_path).is_file() or not Path(key_path).is_file():
-        return "cert_not_found"
-    try:
-        load_ssl_context(cert_path, key_path)
-    except (ssl.SSLError, OSError):
-        return "cert_invalid"
-    return None
+def _read_uploads(hass: HomeAssistant, cert_id: str, key_id: str) -> tuple[bytes, bytes]:
+    """Blockierend: hochgeladene Dateien prüfen und ihren Inhalt zurückgeben.
+
+    Wirft ValueError (Upload nicht mehr vorhanden), ssl.SSLError oder OSError.
+    """
+    with (
+        process_uploaded_file(hass, cert_id) as cert,
+        process_uploaded_file(hass, key_id) as key,
+    ):
+        load_ssl_context(str(cert), str(key))
+        return cert.read_bytes(), key.read_bytes()
+
+
+def _store_certificate(base: str, cert: bytes, key: bytes) -> dict[str, str]:
+    """Blockierend: Dateien nur für HA lesbar ablegen, gibt die Pfade zurück."""
+    folder = Path(base) / uuid4().hex
+    folder.mkdir(parents=True, mode=0o700)
+    paths = {CONF_CERT_PATH: folder / "cert.pem", CONF_KEY_PATH: folder / "key.pem"}
+    for path, content in zip(paths.values(), (cert, key), strict=True):
+        path.touch(mode=0o600)
+        path.write_bytes(content)
+    return {name: str(path) for name, path in paths.items()}
 
 
 class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -82,6 +100,7 @@ class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         self._data: dict[str, Any] = {}
+        self._certificate: tuple[bytes, bytes] | None = None
         self._verifier: str | None = None
         self._challenge: str | None = None
         self._reauth_entry: ConfigEntry | None = None
@@ -93,23 +112,27 @@ class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> FlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            error = await self.hass.async_add_executor_job(
-                _check_certificate,
-                user_input[CONF_CERT_PATH],
-                user_input[CONF_KEY_PATH],
-            )
-            if error:
-                errors["base"] = error
+            try:
+                self._certificate = await self.hass.async_add_executor_job(
+                    _read_uploads,
+                    self.hass,
+                    user_input[CONF_CERT_FILE],
+                    user_input[CONF_KEY_FILE],
+                )
+            except ssl.SSLError:
+                errors["base"] = "cert_invalid"
+            except (OSError, ValueError):
+                errors["base"] = "cert_not_found"
             else:
-                self._data = {
-                    CONF_ZIP_CODE: user_input[CONF_ZIP_CODE].strip(),
-                    CONF_CERT_PATH: user_input[CONF_CERT_PATH].strip(),
-                    CONF_KEY_PATH: user_input[CONF_KEY_PATH].strip(),
-                }
+                self._data = {CONF_ZIP_CODE: user_input[CONF_ZIP_CODE].strip()}
                 return await self.async_step_auth()
         return self.async_show_form(
             step_id="user",
-            data_schema=self.add_suggested_values_to_schema(STEP_USER_SCHEMA, user_input),
+            data_schema=self.add_suggested_values_to_schema(
+                STEP_USER_SCHEMA,
+                # Hochgeladene Dateien sind nach der Prüfung weg -> neu auswählen
+                {CONF_ZIP_CODE: (user_input or {}).get(CONF_ZIP_CODE)},
+            ),
             errors=errors,
         )
 
@@ -263,10 +286,15 @@ class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
         if subject:
             await self.async_set_unique_id(subject)
             self._abort_if_unique_id_configured()
+        assert self._certificate is not None
+        paths = await self.hass.async_add_executor_job(
+            _store_certificate, self.hass.config.path(*CERT_DIR), *self._certificate
+        )
         return self.async_create_entry(
             title="REWE Lieferung",
             data={
                 **self._data,
+                **paths,
                 CONF_ACCESS_TOKEN: tokens[CONF_ACCESS_TOKEN],
                 CONF_REFRESH_TOKEN: tokens[CONF_REFRESH_TOKEN],
             },

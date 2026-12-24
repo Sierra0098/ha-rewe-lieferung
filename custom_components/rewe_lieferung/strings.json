@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Set up REWE Lieferung",
-        "description": "Enter your ZIP code and the paths to the client certificate (certificate and key as PEM files). The files must be readable by Home Assistant, e.g. in `/config/rewe/`.",
+        "description": "Enter your ZIP code and upload the client certificate and its key. REWE requires both in addition to your login.\n\nThe integration does not include these files, you have to provide them yourself. To recognise them, open them in a text editor:\n- Certificate: starts with `-----BEGIN CERTIFICATE-----`\n- Key: has `PRIVATE KEY` in the first line and no password\n\nHome Assistant stores both locally only. Do not share the key.",
         "data": {
           "zip_code": "ZIP code",
-          "cert_path": "Path to certificate (cert.pem)",
-          "key_path": "Path to key (key.pem)"
+          "cert_file": "Certificate (e.g. cert.pem)",
+          "key_file": "Key (e.g. key.pem)"
         }
       },
       "auth": {
@@ -34,8 +34,8 @@
       }
     },
     "error": {
-      "cert_not_found": "Certificate or key not found. Check the paths.",
-      "cert_invalid": "Certificate and key do not match or are not valid PEM files.",
+      "cert_not_found": "The files could not be read. Please select both again.",
+      "cert_invalid": "Certificate and key do not match, are not valid PEM files, or the key has a password. Please select both again.",
       "invalid_url": "No code found in the address. It must contain `code=`.",
       "auth_failed": "REWE rejected the code (expired or already used). Please sign in again with the new link.",
       "cannot_connect": "Cannot reach REWE. Try again later.",

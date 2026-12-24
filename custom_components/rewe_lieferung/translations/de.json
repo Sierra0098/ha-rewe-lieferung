@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "REWE Lieferung einrichten",
-        "description": "Gib deine Postleitzahl und die Pfade zum Client-Zertifikat (Zertifikat und Schlüssel als PEM-Dateien) an. Die Dateien müssen für Home Assistant lesbar sein, z. B. in `/config/rewe/`.",
+        "description": "Gib deine Postleitzahl ein und lade das Client-Zertifikat und den zugehörigen Schlüssel hoch. REWE verlangt beides zusätzlich zu deinem Login.\n\nDie Integration liefert die Dateien nicht mit, du musst sie selbst bereitstellen. So erkennst du sie, wenn du sie in einem Texteditor öffnest:\n- Zertifikat: beginnt mit `-----BEGIN CERTIFICATE-----`\n- Schlüssel: enthält `PRIVATE KEY` in der ersten Zeile und hat kein Passwort\n\nHome Assistant speichert beide nur lokal. Gib den Schlüssel nicht weiter.",
         "data": {
           "zip_code": "Postleitzahl",
-          "cert_path": "Pfad zum Zertifikat (cert.pem)",
-          "key_path": "Pfad zum Schlüssel (key.pem)"
+          "cert_file": "Zertifikat (z. B. cert.pem)",
+          "key_file": "Schlüssel (z. B. key.pem)"
         }
       },
       "auth": {
@@ -34,8 +34,8 @@
       }
     },
     "error": {
-      "cert_not_found": "Zertifikat oder Schlüssel nicht gefunden. Pfade prüfen.",
-      "cert_invalid": "Zertifikat und Schlüssel passen nicht zusammen oder sind kein gültiges PEM.",
+      "cert_not_found": "Die Dateien konnten nicht gelesen werden. Bitte beide noch einmal auswählen.",
+      "cert_invalid": "Zertifikat und Schlüssel passen nicht zusammen, sind kein gültiges PEM oder der Schlüssel hat ein Passwort. Bitte beide noch einmal auswählen.",
       "invalid_url": "In der Adresse wurde kein Code gefunden. Es muss eine Adresse mit `code=` sein.",
       "auth_failed": "REWE hat den Code abgelehnt (abgelaufen oder schon benutzt). Bitte mit dem neuen Link erneut anmelden.",
       "cannot_connect": "REWE ist nicht erreichbar. Später erneut versuchen.",

@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import logging
+import shutil
 import ssl
+from pathlib import Path
 
 from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
@@ -13,6 +15,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import ReweClient
 from .const import (
+    CERT_DIR,
     CONF_ACCESS_TOKEN,
     CONF_CERT_PATH,
     CONF_KEY_PATH,
@@ -82,6 +85,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unload_ok:
         hass.data[DOMAIN].pop(entry.entry_id, None)
     return unload_ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Hochgeladenes Zertifikat löschen, selbst abgelegte Dateien nicht anfassen."""
+    folder = Path(entry.data.get(CONF_CERT_PATH, "")).parent
+    if folder.parent == Path(hass.config.path(*CERT_DIR)):
+        await hass.async_add_executor_job(shutil.rmtree, folder, True)
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:

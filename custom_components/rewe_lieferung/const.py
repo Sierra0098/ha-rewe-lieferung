@@ -7,8 +7,13 @@ DOMAIN = "rewe_lieferung"
 CONF_ZIP_CODE = "zip_code"
 CONF_CERT_PATH = "cert_path"
 CONF_KEY_PATH = "key_path"
+CONF_CERT_FILE = "cert_file"  # nur im Formular, wird nicht gespeichert
+CONF_KEY_FILE = "key_file"  # nur im Formular, wird nicht gespeichert
 CONF_ACCESS_TOKEN = "access_token"
 CONF_REFRESH_TOKEN = "refresh_token"
+
+# Ablage der hochgeladenen Dateien, relativ zum HA-Konfigurationsordner
+CERT_DIR = (".storage", DOMAIN)
 
 # --- REWE-Endpunkte (Mobile-App-API) ---------------------------------------
 AUTH_URL = "https://account.rewe.de/realms/sso/protocol/openid-connect/auth"
