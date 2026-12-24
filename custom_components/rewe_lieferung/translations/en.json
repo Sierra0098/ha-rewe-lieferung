@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Set up REWE Lieferung",
-        "description": "Enter your ZIP code and upload the client certificate and its key. REWE requires this certificate from its mobile app in addition to your login.\n\nThe files are **not** part of this integration. You can obtain them from the public project [korb](https://github.com/yannick-cw/korb). Run this on the machine you opened this HA interface from:\n```\ngit clone --depth 1 https://github.com/yannick-cw/korb.git /tmp/korb\n```\nThen upload from `/tmp/korb/certs/mobile-clients-api.rewe.de/`:\n- **Certificate**: `private.pem` (starts with `-----BEGIN CERTIFICATE-----`)\n- **Key**: `private.key` (starts with `-----BEGIN PRIVATE KEY-----`, no password)\n\nA leading `Bag Attributes` line does no harm. Home Assistant stores both files locally only; do not share the key.\n\nNote: this is a third-party certificate from an unofficial source, and using the mobile API is a ToS grey area. Use at your own risk.",
+        "description": "Enter your ZIP code and paste the client certificate and its key as text. REWE requires this certificate from its mobile app in addition to your login.\n\nThe files are **not** part of this integration. You can obtain them from the public project [korb](https://github.com/yannick-cw/korb):\n```\ngit clone --depth 1 https://github.com/yannick-cw/korb.git /tmp/korb\n```\nThen open the two files in `/tmp/korb/certs/mobile-clients-api.rewe.de/` in a text editor and paste their contents here:\n- **Certificate**: `private.pem` (starts with `-----BEGIN CERTIFICATE-----`)\n- **Key**: `private.key` (starts with `-----BEGIN PRIVATE KEY-----`, no password)\n\nA leading `Bag Attributes` line may be included; it is stripped. Home Assistant stores both locally only; do not share the key.\n\nNote: third-party certificate from an unofficial source, and using the mobile API is a ToS grey area. Use at your own risk.",
         "data": {
           "zip_code": "ZIP code",
-          "cert_file": "Certificate (e.g. cert.pem)",
-          "key_file": "Key (e.g. key.pem)"
+          "cert_pem": "Certificate (contents of cert.pem / private.pem)",
+          "key_pem": "Key (contents of key.pem / private.key)"
         }
       },
       "auth": {

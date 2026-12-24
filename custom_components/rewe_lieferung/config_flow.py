@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import ssl
+import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,6 @@ from uuid import uuid4
 import aiohttp
 import voluptuous as vol
 
-from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult
@@ -19,7 +19,7 @@ from homeassistant.helpers.aiohttp_client import (
     async_create_clientsession,
     async_get_clientsession,
 )
-from homeassistant.helpers.selector import FileSelector, FileSelectorConfig
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig
 
 from .api import (
     ReweApiError,
@@ -40,9 +40,9 @@ from .api import (
 from .const import (
     CERT_DIR,
     CONF_ACCESS_TOKEN,
-    CONF_CERT_FILE,
+    CONF_CERT_PEM,
     CONF_CERT_PATH,
-    CONF_KEY_FILE,
+    CONF_KEY_PEM,
     CONF_KEY_PATH,
     CONF_REFRESH_TOKEN,
     CONF_ZIP_CODE,
@@ -58,28 +58,40 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-_PEM_SELECTOR = FileSelector(FileSelectorConfig(accept=".pem,.crt,.cer,.key"))
+_PEM_FIELD = TextSelector(TextSelectorConfig(multiline=True))
 
 STEP_USER_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_ZIP_CODE): str,
-        vol.Required(CONF_CERT_FILE): _PEM_SELECTOR,
-        vol.Required(CONF_KEY_FILE): _PEM_SELECTOR,
+        vol.Required(CONF_CERT_PEM): _PEM_FIELD,
+        vol.Required(CONF_KEY_PEM): _PEM_FIELD,
     }
 )
 
 
-def _read_uploads(hass: HomeAssistant, cert_id: str, key_id: str) -> tuple[bytes, bytes]:
-    """Blockierend: hochgeladene Dateien prüfen und ihren Inhalt zurückgeben.
+def _normalize_pem(text: str) -> bytes:
+    """Eingefügten Text säubern: eine mögliche 'Bag Attributes'-Zeile vor dem
+    PEM-Block entfernen und mit genau einem Zeilenumbruch abschließen."""
+    marker = text.find("-----BEGIN")
+    if marker > 0:
+        text = text[marker:]
+    return text.strip().encode() + b"\n"
 
-    Wirft ValueError (Upload nicht mehr vorhanden), ssl.SSLError oder OSError.
+
+def _validate_pem(cert_text: str, key_text: str) -> tuple[bytes, bytes]:
+    """Blockierend: eingefügtes Zertifikat/Schlüssel prüfen.
+
+    Schreibt den Text in temporäre Dateien und lädt ihn. Wirft ssl.SSLError
+    (unbrauchbar/verschlüsselt) oder OSError.
     """
-    with (
-        process_uploaded_file(hass, cert_id) as cert,
-        process_uploaded_file(hass, key_id) as key,
-    ):
-        load_ssl_context(str(cert), str(key))
-        return cert.read_bytes(), key.read_bytes()
+    cert, key = _normalize_pem(cert_text), _normalize_pem(key_text)
+    with tempfile.TemporaryDirectory() as tmp:
+        cert_path = Path(tmp) / "cert.pem"
+        key_path = Path(tmp) / "key.pem"
+        cert_path.write_bytes(cert)
+        key_path.write_bytes(key)
+        load_ssl_context(str(cert_path), str(key_path))
+    return cert, key
 
 
 def _store_certificate(base: str, cert: bytes, key: bytes) -> dict[str, str]:
@@ -114,14 +126,13 @@ class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 self._certificate = await self.hass.async_add_executor_job(
-                    _read_uploads,
-                    self.hass,
-                    user_input[CONF_CERT_FILE],
-                    user_input[CONF_KEY_FILE],
+                    _validate_pem,
+                    user_input[CONF_CERT_PEM],
+                    user_input[CONF_KEY_PEM],
                 )
             except ssl.SSLError:
                 errors["base"] = "cert_invalid"
-            except (OSError, ValueError):
+            except OSError:
                 errors["base"] = "cert_not_found"
             else:
                 self._data = {CONF_ZIP_CODE: user_input[CONF_ZIP_CODE].strip()}
@@ -129,9 +140,7 @@ class ReweLieferungConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(
-                STEP_USER_SCHEMA,
-                # Hochgeladene Dateien sind nach der Prüfung weg -> neu auswählen
-                {CONF_ZIP_CODE: (user_input or {}).get(CONF_ZIP_CODE)},
+                STEP_USER_SCHEMA, user_input or {}
             ),
             errors=errors,
         )

@@ -3,11 +3,11 @@
   "name": "REWE Lieferung",
   "codeowners": [],
   "config_flow": true,
-  "dependencies": ["file_upload"],
+  "dependencies": [],
   "documentation": "https://github.com/sierra0098/ha-rewe-lieferung",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/sierra0098/ha-rewe-lieferung/issues",
   "requirements": [],
-  "version": "0.1.5"
+  "version": "0.1.6"
 }

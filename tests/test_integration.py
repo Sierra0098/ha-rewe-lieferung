@@ -2,11 +2,9 @@
 import base64
 import json
 import time
-from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
-from uuid import NAMESPACE_DNS, uuid5
 
 import pytest
 
@@ -29,11 +27,6 @@ LOGIN = {"email": "a@example.com", "password": "geheim"}
 @pytest.fixture(autouse=True)
 def _custom_integrations(enable_custom_integrations):
     """HA soll custom_components/ laden."""
-
-
-def file_id(name: str) -> str:
-    """HA verlangt UUIDs als Kennung hochgeladener Dateien."""
-    return str(uuid5(NAMESPACE_DNS, name))
 
 
 def make_certificate(folder: Path, name: str, password: bytes | None = None):
@@ -68,22 +61,17 @@ def make_certificate(folder: Path, name: str, password: bytes | None = None):
 
 @pytest.fixture(autouse=True)
 def pem_files(hass, tmp_path):
-    """Eigener Konfigurationsordner und hochgeladene Dateien."""
+    """Eigener Konfigurationsordner und erfundene PEM-Texte zum Einfügen."""
     hass.config.config_dir = str(tmp_path)
     files = {}
     for name, password in (("a", None), ("b", None), ("geheim", b"x")):
         cert, key = make_certificate(tmp_path, name, password)
         files |= {f"{name}-cert": cert, f"{name}-key": key}
+    return files
 
-    @contextmanager
-    def upload(_hass, uploaded_id):
-        by_id = {file_id(name): path for name, path in files.items()}
-        if uploaded_id not in by_id:
-            raise ValueError("File does not exist")
-        yield by_id[uploaded_id]
 
-    with patch.object(config_flow, "process_uploaded_file", upload):
-        yield files
+def pem(files, name: str) -> str:
+    return files[name].read_text()
 
 
 def make_tokens(sub="konto-1"):
@@ -138,18 +126,18 @@ def patch_login(**kwargs):
     return patch.object(api.ReweLoginSession, "async_start", AsyncMock(**kwargs))
 
 
-async def start_flow(hass, cert="a-cert", key="a-key"):
+async def start_flow(hass, files, cert="a-cert", key="a-key"):
     flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     return await hass.config_entries.flow.async_configure(
         flow["flow_id"],
-        {"zip_code": "12345", "cert_file": file_id(cert), "key_file": file_id(key)},
+        {"zip_code": "12345", "cert_pem": pem(files, cert), "key_pem": pem(files, key)},
     )
 
 
-async def test_setup_creates_sensors(hass):
+async def test_setup_creates_sensors(hass, pem_files):
     await hass.config.async_set_time_zone("Europe/Berlin")
     with patch_api("inDelivery"):
-        flow = await start_flow(hass)
+        flow = await start_flow(hass, pem_files)
         with patch_login(return_value=make_tokens()):
             result = await hass.config_entries.flow.async_configure(
                 flow["flow_id"], LOGIN
@@ -191,8 +179,8 @@ async def test_old_entry_shows_notice_and_stays_untouched(hass):
     assert f"{DOMAIN}_{entry.entry_id}_migrate" in notices
 
 
-async def test_expired_session_in_code_step_returns_to_login(hass, caplog):
-    flow = await start_flow(hass)
+async def test_expired_session_in_code_step_returns_to_login(hass, pem_files, caplog):
+    flow = await start_flow(hass, pem_files)
     with patch_login(side_effect=api.ReweSecondFactorRequired):
         result = await hass.config_entries.flow.async_configure(flow["flow_id"], LOGIN)
     assert result["step_id"] == "code"
@@ -209,8 +197,8 @@ async def test_expired_session_in_code_step_returns_to_login(hass, caplog):
     assert "aiohttp session" not in caplog.text
 
 
-async def test_abort_closes_login_session(hass):
-    flow = await start_flow(hass)
+async def test_abort_closes_login_session(hass, pem_files):
+    flow = await start_flow(hass, pem_files)
     with patch_login(side_effect=api.ReweSecondFactorRequired):
         await hass.config_entries.flow.async_configure(flow["flow_id"], LOGIN)
     session = hass.config_entries.flow._progress[flow["flow_id"]]._http
@@ -243,7 +231,7 @@ async def test_reauth_checks_account(hass, pem_files, account, reason):
 
 async def test_uploaded_certificate_is_stored_and_removed(hass, pem_files):
     with patch_api():
-        flow = await start_flow(hass)
+        flow = await start_flow(hass, pem_files)
         with patch_login(return_value=make_tokens()):
             result = await hass.config_entries.flow.async_configure(
                 flow["flow_id"], LOGIN
@@ -270,10 +258,41 @@ async def test_removing_entry_keeps_own_files(hass, pem_files):
         ("a-cert", "b-key", "cert_invalid"),
         ("geheim-cert", "geheim-key", "cert_invalid"),
         ("a-key", "a-cert", "cert_invalid"),
-        ("weg", "a-key", "cert_not_found"),
     ],
 )
-async def test_unusable_certificate_is_rejected(hass, cert, key, error):
-    result = await start_flow(hass, cert, key)
+async def test_unusable_certificate_is_rejected(hass, pem_files, cert, key, error):
+    result = await start_flow(hass, pem_files, cert, key)
     assert result["step_id"] == "user"
     assert result["errors"] == {"base": error}
+
+
+async def test_pasted_garbage_is_rejected(hass, pem_files):
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(
+        flow["flow_id"],
+        {"zip_code": "12345", "cert_pem": "kein PEM", "key_pem": "auch nicht"},
+    )
+    assert result["step_id"] == "user"
+    assert result["errors"] == {"base": "cert_invalid"}
+
+
+async def test_leading_bag_attributes_line_is_tolerated(hass, pem_files):
+    with patch_api():
+        flow = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "user"}
+        )
+        user = await hass.config_entries.flow.async_configure(
+            flow["flow_id"],
+            {
+                "zip_code": "12345",
+                "cert_pem": "Bag Attributes\n" + pem(pem_files, "a-cert"),
+                "key_pem": pem(pem_files, "a-key"),
+            },
+        )
+        assert user["step_id"] == "auth"
+        with patch_login(return_value=make_tokens()):
+            result = await hass.config_entries.flow.async_configure(
+                flow["flow_id"], LOGIN
+            )
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
