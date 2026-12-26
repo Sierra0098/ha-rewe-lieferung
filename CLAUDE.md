@@ -48,11 +48,12 @@ Offen / ungetestet:
    Bei Parser-Problemen weiter `parse_login_form` / `parse_code_form` anpassen.
 2. `isOpen: true` und `tracking`-Feld bei laufender Lieferung noch nie gesehen.
 3. Ob wannkommt.rewe.de mit der Bestellnummer antwortet.
-4. Ob aiohttp mit Client-Zertifikat von Cloudflare akzeptiert wird (sonst curl-Fallback).
-5. In Jons HA laufen Einrichtung und Login (2026-12-24). Offen bleibt der Abruf der
-   echten Bestelldaten (`orders/history` + Details per Zertifikat über aiohttp, Punkt 4)
-   und die wannkommt-Daten (Punkte 2, 3) – wird bei Jons nächster echter Bestellung
-   geprüft.
+4. ERLEDIGT am 2026-12-26: aiohttp mit dem beigelegten Client-Zertifikat liefert in Jons
+   HA echte Bestelldaten (`orders/history` + Details); der curl-Fallback war nicht nötig.
+5. In Jons HA laufen Einrichtung, Login und Bestelldaten-Abruf (Stand 2026-12-26; u. a.
+   Anzeige der zuletzt gelieferten Bestellung bestätigt). Offen bleiben nur noch die
+   wannkommt-Daten einer laufenden Lieferung (Punkte 2, 3) – während einer echten
+   Lieferung zu prüfen.
 
 ## Tests
 - `tests/test_api.py` – ohne Home Assistant, nur `aiohttp` und `pytest`: Login gegen ein
