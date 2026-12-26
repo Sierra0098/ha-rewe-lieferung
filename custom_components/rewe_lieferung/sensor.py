@@ -38,6 +38,9 @@ ATTRIBUTE_KEYS = (
     "wannkommt",
     "wannkommt_status",
     "wannkommt_quelle",
+    "tipping_method",
+    "tipping_partner",
+    "tipping_url",
     "poll_interval_s",
 )
 

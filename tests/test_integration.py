@@ -58,6 +58,13 @@ def patch_api(status="open", orders=None):
         api.ReweClient,
         async_orders_history=AsyncMock(return_value=history),
         async_order_detail=detail,
+        async_trinkgeld=AsyncMock(
+            return_value={
+                "tipping_method": "PARTNER",
+                "tipping_partner": "Tippie",
+                "tipping_url": "https://example.com/pay/1",
+            }
+        ),
         async_wannkommt=AsyncMock(
             return_value={
                 "customersBeforeMe": 3,
@@ -212,6 +219,7 @@ async def test_shows_last_order_when_none_upcoming(hass):
     assert status.attributes["order_id"] == "neu"  # die jüngste
     assert status.attributes["upcoming"] is False
     assert status.attributes["open_orders"] == 0
+    assert status.attributes["tipping_url"] == "https://example.com/pay/1"
     assert (
         hass.states.get("sensor.rewe_lieferung_lieferfenster_start").state
         == "2025-12-20T07:00:00+00:00"
@@ -231,6 +239,7 @@ async def test_upcoming_order_takes_priority_over_last(hass):
     assert status.state == "Wird gepackt"
     assert status.attributes["order_id"] == "offen"
     assert status.attributes["upcoming"] is True
+    assert "tipping_url" not in status.attributes  # erst ab "Unterwegs"
 
 
 async def test_no_delivery_when_history_empty(hass):

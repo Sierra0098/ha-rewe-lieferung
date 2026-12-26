@@ -24,6 +24,7 @@ from .const import (
     REDIRECT_URI,
     SCOPE,
     TOKEN_URL,
+    TRINKGELD_URL,
     WANNKOMMT_URL,
 )
 
@@ -422,6 +423,21 @@ def current_status(detail: dict | None, fallback: str | None) -> tuple[str | Non
     return status or fallback, since
 
 
+def parse_trinkgeld(data: Any) -> dict | None:
+    """Liest Trinkgeld-Art, Partner und Link; nur https-Links werden übernommen."""
+    if not isinstance(data, dict) or not data.get("action"):
+        return None
+    result = {"tipping_method": data["action"]}
+    partner = data.get("partner")
+    if isinstance(partner, dict):
+        if partner.get("name"):
+            result["tipping_partner"] = partner["name"]
+        url = partner.get("tippingUrl")
+        if isinstance(url, str) and url.startswith("https://"):
+            result["tipping_url"] = url
+    return result
+
+
 def find_tracking_id(obj: Any) -> str | None:
     """Sucht rekursiv einen wannkommt-Link in den Bestelldetails."""
     if isinstance(obj, str):
@@ -559,5 +575,18 @@ class ReweClient:
                 if resp.status >= 400:
                     return None
                 return await resp.json(content_type=None)
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+            return None
+
+    async def async_trinkgeld(self, delivery_id: str) -> dict | None:
+        """Trinkgeld-Angaben zur Lieferung; None, wenn nicht verfügbar."""
+        url = TRINKGELD_URL.format(delivery_id=urllib.parse.quote(delivery_id))
+        try:
+            async with self._session.get(
+                url, headers={"Accept": "application/json"}, timeout=TIMEOUT
+            ) as resp:
+                if resp.status >= 400:
+                    return None
+                return parse_trinkgeld(await resp.json(content_type=None))
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
             return None

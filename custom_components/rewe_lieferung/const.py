@@ -19,6 +19,7 @@ CLIENT_ID = "reweios"
 REDIRECT_URI = "de.rewe.app://redirect"
 SCOPE = "openid email customer offline_access profile"
 WANNKOMMT_URL = "https://wannkommt.rewe.de/api/delivery/{delivery_id}"
+TRINKGELD_URL = "https://wannkommt.rewe.de/api/trinkgeld/{delivery_id}?source=WEB"
 
 # --- Status -----------------------------------------------------------------
 STATUS_NO_DELIVERY = "NO_DELIVERY"
@@ -42,6 +43,8 @@ WANNKOMMT_STATUS_LABELS_DE = {
 
 # Ab diesen Bestellstatus wird zusätzlich wannkommt.rewe.de abgefragt
 WANNKOMMT_FROM_STATUSES = {"pickingCompleted", "inDelivery"}
+# In diesen Bestellstatus wird der Trinkgeld-Link abgefragt
+TRINKGELD_STATUSES = {"inDelivery", "delivered"}
 
 # --- Polling je Status (Sekunden) ------------------------------------------
 # Options-Schlüssel -> Standardwert. "idle" gilt, wenn keine Bestellung offen
