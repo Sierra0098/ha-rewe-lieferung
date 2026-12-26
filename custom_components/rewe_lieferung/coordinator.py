@@ -30,6 +30,7 @@ from .const import (
     POLL_OPEN,
     STATUS_NO_DELIVERY,
     STATUS_TO_POLL_KEY,
+    TRINKGELD_STATUSES,
     WANNKOMMT_FROM_STATUSES,
 )
 
@@ -112,7 +113,8 @@ class ReweLieferungCoordinator(DataUpdateCoordinator[dict]):
         """Baut die Coordinator-Daten für eine Bestellung.
 
         `upcoming=False` steht für die zuletzt gelieferte Bestellung, die mangels
-        anstehender Lieferung angezeigt wird; dann wird wannkommt nicht abgefragt.
+        anstehender Lieferung angezeigt wird; dann werden keine
+        Tracking-Daten von wannkommt abgefragt, nur der Trinkgeld-Link.
         """
         order_id = order["orderId"]
         sub = (order.get("subOrders") or [{}])[0]
@@ -140,6 +142,11 @@ class ReweLieferungCoordinator(DataUpdateCoordinator[dict]):
 
         if upcoming and result["order_status"] in WANNKOMMT_FROM_STATUSES:
             await self._async_add_wannkommt(result, order_id, detail)
+        if result["order_status"] in TRINKGELD_STATUSES:
+            tipping = await self.client.async_trinkgeld(
+                find_tracking_id(detail) or order_id
+            )
+            result.update(tipping or {})
         return result
 
     async def _async_add_wannkommt(self, result: dict, order_id: str, detail: dict | None) -> None:

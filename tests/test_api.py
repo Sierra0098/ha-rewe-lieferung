@@ -220,3 +220,18 @@ def test_find_latest_order_picks_newest_regardless_of_open():
     }
     assert api.find_latest_order(history)["orderId"] == "neu"
     assert api.find_latest_order({}) is None
+
+
+def test_parse_trinkgeld():
+    partner = {"name": "Tippie", "tippingUrl": "https://example.com/pay/1"}
+    assert api.parse_trinkgeld({"action": "PARTNER", "partner": partner}) == {
+        "tipping_method": "PARTNER",
+        "tipping_partner": "Tippie",
+        "tipping_url": "https://example.com/pay/1",
+    }
+    assert api.parse_trinkgeld({"action": "CASH_ONLY", "partner": None}) == {
+        "tipping_method": "CASH_ONLY"
+    }
+    unsafe = {"action": "PARTNER", "partner": {"tippingUrl": "javascript:alert(1)"}}
+    assert "tipping_url" not in api.parse_trinkgeld(unsafe)
+    assert api.parse_trinkgeld([]) is None
