@@ -396,6 +396,20 @@ def find_open_orders(history: dict) -> list[dict]:
     return sorted(open_orders, key=slot)
 
 
+def _all_orders(history: dict) -> list[dict]:
+    return (history.get("data") or {}).get("orderHistory", {}).get("orders") or []
+
+
+def find_latest_order(history: dict) -> dict | None:
+    """Jüngste Bestellung insgesamt (späteste Lieferung zuerst), egal ob offen."""
+    def slot(order: dict) -> str:
+        subs = order.get("subOrders") or [{}]
+        return (subs[0].get("timeSlot") or {}).get("firstSlotDate") or ""
+
+    orders = _all_orders(history)
+    return max(orders, key=slot) if orders else None
+
+
 def current_status(detail: dict | None, fallback: str | None) -> tuple[str | None, str | None]:
     """(Status, Zeitstempel seit) aus den Bestelldetails."""
     try:

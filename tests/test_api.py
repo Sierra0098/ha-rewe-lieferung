@@ -201,3 +201,22 @@ def test_open_orders_sorted_and_closed_ignored():
 )
 def test_extract_code(text, code):
     assert api.extract_code(text) == code
+
+
+def test_find_latest_order_picks_newest_regardless_of_open():
+    def order(oid, slot):
+        return {"orderId": oid, "subOrders": [{"timeSlot": {"firstSlotDate": slot}}]}
+
+    history = {
+        "data": {
+            "orderHistory": {
+                "orders": [
+                    order("mitte", "202512100800"),
+                    order("neu", "202512250800"),
+                    order("alt", "202501010800"),
+                ]
+            }
+        }
+    }
+    assert api.find_latest_order(history)["orderId"] == "neu"
+    assert api.find_latest_order({}) is None

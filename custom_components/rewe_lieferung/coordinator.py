@@ -16,6 +16,7 @@ from .api import (
     ReweAuthError,
     ReweClient,
     current_status,
+    find_latest_order,
     find_open_orders,
     find_tracking_id,
     parse_slot,
@@ -86,17 +87,33 @@ class ReweLieferungCoordinator(DataUpdateCoordinator[dict]):
             raise UpdateFailed(str(err)) from err
 
         persistent_notification.async_dismiss(self.hass, self._notification_id())
-        self.update_interval = self._interval_for(data.get("order_status"))
+        status = data.get("order_status") if data.get("upcoming") else None
+        self.update_interval = self._interval_for(status)
         data["poll_interval_s"] = int(self.update_interval.total_seconds())
         return data
 
     async def _async_fetch(self) -> dict:
         history = await self.client.async_orders_history()
         open_orders = find_open_orders(history)
-        if not open_orders:
-            return {"status": STATUS_NO_DELIVERY, "open_orders": 0}
+        if open_orders:
+            return await self._build(open_orders[0], True, len(open_orders))
+        # Keine anstehende Lieferung: die zuletzt gelieferte Bestellung anzeigen.
+        latest = find_latest_order(history)
+        if latest is None:
+            return {
+                "status": STATUS_NO_DELIVERY,
+                "order_status": None,
+                "open_orders": 0,
+                "upcoming": False,
+            }
+        return await self._build(latest, False, 0)
 
-        order = open_orders[0]
+    async def _build(self, order: dict, upcoming: bool, open_count: int) -> dict:
+        """Baut die Coordinator-Daten für eine Bestellung.
+
+        `upcoming=False` steht für die zuletzt gelieferte Bestellung, die mangels
+        anstehender Lieferung angezeigt wird; dann wird wannkommt nicht abgefragt.
+        """
         order_id = order["orderId"]
         sub = (order.get("subOrders") or [{}])[0]
         slot = sub.get("timeSlot") or {}
@@ -108,18 +125,20 @@ class ReweLieferungCoordinator(DataUpdateCoordinator[dict]):
         except ReweApiError as err:
             _LOGGER.debug("Bestelldetails nicht verfügbar, nutze Verlauf: %s", err)
         status, since = current_status(detail, sub.get("status"))
+        default = "open" if upcoming else None
 
         result: dict = {
-            "status": status or "open",
-            "order_status": status or "open",
+            "status": status or (default or STATUS_NO_DELIVERY),
+            "order_status": status or default,
             "order_id": order_id,
-            "open_orders": len(open_orders),
+            "open_orders": open_count,
+            "upcoming": upcoming,
             "status_since": since,
             "time_slot_start": parse_slot(slot.get("firstSlotDate"), tz),
             "time_slot_end": parse_slot(slot.get("lastSlotDate"), tz),
         }
 
-        if result["order_status"] in WANNKOMMT_FROM_STATUSES:
+        if upcoming and result["order_status"] in WANNKOMMT_FROM_STATUSES:
             await self._async_add_wannkommt(result, order_id, detail)
         return result
 

@@ -31,6 +31,7 @@ ATTRIBUTE_KEYS = (
     "time_slot_start",
     "time_slot_end",
     "open_orders",
+    "upcoming",
     "customers_before",
     "expected_arrival_start",
     "expected_arrival_end",

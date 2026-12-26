@@ -32,21 +32,32 @@ def make_tokens(sub="konto-1"):
     return {"access_token": token, "refresh_token": "r-" + sub}
 
 
-def patch_api(status="open"):
-    sub = {
-        "isOpen": True,
-        "status": status,
-        "timeSlot": {"firstSlotDate": "203001021400", "lastSlotDate": "203001021600"},
+def _order(order_id, is_open, status, first, last):
+    return {
+        "orderId": order_id,
+        "subOrders": [
+            {
+                "isOpen": is_open,
+                "status": status,
+                "timeSlot": {"firstSlotDate": first, "lastSlotDate": last},
+            }
+        ],
     }
-    history = {
-        "data": {"orderHistory": {"orders": [{"orderId": "T-1", "subOrders": [sub]}]}}
-    }
+
+
+def patch_api(status="open", orders=None):
+    if orders is None:
+        orders = [_order("T-1", True, status, "203001021400", "203001021600")]
+    history = {"data": {"orderHistory": {"orders": orders}}}
+    subs = {o["orderId"]: o["subOrders"][0] for o in orders}
+
+    async def detail(self, order_id):
+        return {"data": {"orderDetails": {"subOrders": [subs[order_id]]}}}
+
     return patch.multiple(
         api.ReweClient,
         async_orders_history=AsyncMock(return_value=history),
-        async_order_detail=AsyncMock(
-            return_value={"data": {"orderDetails": {"subOrders": [sub]}}}
-        ),
+        async_order_detail=detail,
         async_wannkommt=AsyncMock(
             return_value={
                 "customersBeforeMe": 3,
@@ -183,3 +194,48 @@ async def test_reauth_checks_account(hass, account, reason):
         assert entry.data["refresh_token"] == "neu"
     else:
         assert dict(entry.data) == before
+
+
+async def test_shows_last_order_when_none_upcoming(hass):
+    """Ohne anstehende Lieferung wird die zuletzt gelieferte Bestellung gezeigt."""
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    orders = [
+        _order("alt", False, "delivered", "202506010800", "202506011000"),
+        _order("neu", False, "delivered", "202512200800", "202512201000"),
+    ]
+    entry = make_entry(hass)
+    with patch_api(orders=orders):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    status = hass.states.get("sensor.rewe_lieferung_status")
+    assert status.state == "Geliefert"
+    assert status.attributes["order_id"] == "neu"  # die jüngste
+    assert status.attributes["upcoming"] is False
+    assert status.attributes["open_orders"] == 0
+    assert (
+        hass.states.get("sensor.rewe_lieferung_lieferfenster_start").state
+        == "2025-12-20T07:00:00+00:00"
+    )
+
+
+async def test_upcoming_order_takes_priority_over_last(hass):
+    orders = [
+        _order("geliefert", False, "delivered", "202512200800", "202512201000"),
+        _order("offen", True, "inPicking", "203001050800", "203001051000"),
+    ]
+    entry = make_entry(hass)
+    with patch_api(orders=orders):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    status = hass.states.get("sensor.rewe_lieferung_status")
+    assert status.state == "Wird gepackt"
+    assert status.attributes["order_id"] == "offen"
+    assert status.attributes["upcoming"] is True
+
+
+async def test_no_delivery_when_history_empty(hass):
+    entry = make_entry(hass)
+    with patch_api(orders=[]):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert hass.states.get("sensor.rewe_lieferung_status").state == "Keine Lieferung"

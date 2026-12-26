@@ -11,7 +11,7 @@ Mail und Webhook werden nicht mehr gebraucht.
 `Am Haus angekommen`).
 
 Attribute: `order_id`, `order_status`, `status_since`, `time_slot_start`,
-`time_slot_end`, `open_orders`, `poll_interval_s` sowie – sofern
+`time_slot_end`, `open_orders`, `upcoming`, `poll_interval_s` sowie – sofern
 wannkommt.rewe.de Daten liefert – `customers_before`, `expected_arrival_start`,
 `expected_arrival_end`, `wannkommt`, `wannkommt_status`, `wannkommt_quelle`.
 
@@ -23,6 +23,11 @@ liefert:
 | Lieferfenster Start / Ende | Bestellung |
 | Erwartete Ankunft Start / Ende | wannkommt.rewe.de, ab „Eingepackt" |
 | Kund:innen vor mir | wannkommt.rewe.de, ab „Eingepackt" |
+
+Ist keine Lieferung geplant, zeigt der Sensor die zuletzt gelieferte Bestellung
+(Status z. B. `Geliefert`, mit ihrem Lieferfenster); das Attribut `upcoming` ist dann
+`false`. Sobald wieder eine Lieferung ansteht, hat diese Vorrang (`upcoming: true`).
+Gab es noch nie eine Bestellung, bleibt es bei `Keine Lieferung`.
 
 ## Voraussetzungen
 
