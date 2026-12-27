@@ -44,7 +44,8 @@ den Optionen einstellbar.
 
 - Artikel: `lineItems` je `subOrders` in `/orders/{id}`: `lineItemType`, `productId`,
   `title`, `quantity`, `price`, `totalPrice` (Cent). Gebühren haben keine `productId`.
-  Aufbau aus korb übernommen, mit einer echten Bestellung noch zu prüfen.
+  Aufbau aus korb übernommen, mit einer echten offenen Bestellung geprüft (2026-12-27):
+  `price` mal `quantity` ergibt bei allen Positionen `totalPrice`.
 
 ## Verifiziert vs. offen
 Verifiziert (echter Account): Token-Login/Refresh, `orders/history` + Details mit
