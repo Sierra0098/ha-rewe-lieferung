@@ -91,6 +91,7 @@ async def async_setup_entry(
                 ReweLieferungDetailSensor(coordinator, entry, description)
                 for description in DETAIL_SENSORS
             ),
+            ReweArtikelSensor(coordinator, entry),
         ]
     )
 
@@ -156,3 +157,27 @@ class ReweLieferungDetailSensor(ReweLieferungBaseSensor):
         if value is None or self.device_class != SensorDeviceClass.TIMESTAMP:
             return value
         return dt_util.parse_datetime(value)
+
+
+class ReweArtikelSensor(ReweLieferungBaseSensor):
+    """Anzahl der bestellten Artikel, die Liste steht im Attribut `articles`."""
+
+    _attr_name = "Artikel"
+    _attr_icon = "mdi:basket"
+    # Lange Listen sprengen das Limit der Datenbank und gehören nicht in den Verlauf.
+    _unrecorded_attributes = frozenset({"articles"})
+
+    def __init__(self, coordinator: ReweLieferungCoordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "articles")
+
+    @property
+    def native_value(self) -> int | None:
+        articles = (self.coordinator.data or {}).get("articles")
+        return None if articles is None else sum(a["quantity"] for a in articles)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        data = self.coordinator.data or {}
+        if data.get("articles") is None:
+            return {}
+        return {key: data.get(key) for key in ("order_id", "upcoming", "articles")}

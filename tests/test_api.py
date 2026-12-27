@@ -235,3 +235,17 @@ def test_parse_trinkgeld():
     unsafe = {"action": "PARTNER", "partner": {"tippingUrl": "javascript:alert(1)"}}
     assert "tipping_url" not in api.parse_trinkgeld(unsafe)
     assert api.parse_trinkgeld([]) is None
+
+
+def test_parse_articles():
+    items = [
+        {"lineItemType": "PRODUCT", "productId": "1", "title": "Testmilch", "quantity": 2, "price": 119, "totalPrice": 238},
+        {"lineItemType": "PRODUCT", "productId": "2", "title": "Testbrot", "totalPrice": 299},
+        {"lineItemType": "FEE", "title": "Liefergebühr", "totalPrice": 390},
+    ]
+    detail = {"data": {"orderDetails": {"subOrders": [{"lineItems": items}, {}]}}}
+    assert api.parse_articles(detail) == [
+        {"name": "Testmilch", "quantity": 2, "price": 1.19, "total": 2.38},
+        {"name": "Testbrot", "quantity": 1, "price": None, "total": 2.99},
+    ]
+    assert api.parse_articles(None) is None
