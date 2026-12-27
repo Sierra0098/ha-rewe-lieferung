@@ -423,6 +423,33 @@ def current_status(detail: dict | None, fallback: str | None) -> tuple[str | Non
     return status or fallback, since
 
 
+def parse_articles(detail: dict | None) -> list[dict] | None:
+    """Bestellte Artikel mit Menge und Preisen in Euro; None ohne Bestelldetails.
+
+    Gebühren und Rabatte stehen bei REWE ebenfalls als Positionen in der Bestellung,
+    haben aber keine Produktnummer und zählen nicht als Artikel.
+    """
+    try:
+        subs = detail["data"]["orderDetails"]["subOrders"]
+    except (KeyError, TypeError):
+        return None
+
+    def euro(cents: Any) -> float | None:
+        return round(cents / 100, 2) if isinstance(cents, (int, float)) else None
+
+    return [
+        {
+            "name": item["title"],
+            "quantity": item.get("quantity") or 1,
+            "price": euro(item.get("price")),
+            "total": euro(item.get("totalPrice")),
+        }
+        for sub in subs or []
+        for item in sub.get("lineItems") or []
+        if item.get("productId") and item.get("title")
+    ]
+
+
 def parse_trinkgeld(data: Any) -> dict | None:
     """Liest Trinkgeld-Art, Partner und Link; nur https-Links werden übernommen."""
     if not isinstance(data, dict) or not data.get("action"):

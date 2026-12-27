@@ -19,6 +19,7 @@ from .api import (
     find_latest_order,
     find_open_orders,
     find_tracking_id,
+    parse_articles,
     parse_slot,
 )
 from .const import (
@@ -138,6 +139,7 @@ class ReweLieferungCoordinator(DataUpdateCoordinator[dict]):
             "status_since": since,
             "time_slot_start": parse_slot(slot.get("firstSlotDate"), tz),
             "time_slot_end": parse_slot(slot.get("lastSlotDate"), tz),
+            "articles": parse_articles(detail),
         }
 
         if upcoming and result["order_status"] in WANNKOMMT_FROM_STATUSES:

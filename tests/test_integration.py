@@ -242,6 +242,24 @@ async def test_upcoming_order_takes_priority_over_last(hass):
     assert "tipping_url" not in status.attributes  # erst ab "Unterwegs"
 
 
+async def test_articles_of_current_order(hass):
+    order = _order("offen", True, "open", "203001050800", "203001051000")
+    order["subOrders"][0]["lineItems"] = [
+        {"productId": "1", "title": "Testmilch", "quantity": 2, "price": 119, "totalPrice": 238},
+        {"productId": "2", "title": "Testbrot", "quantity": 1, "price": 299, "totalPrice": 299},
+    ]
+    entry = make_entry(hass)
+    with patch_api(orders=[order]):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    artikel = hass.states.get("sensor.rewe_lieferung_artikel")
+    assert artikel.state == "3"
+    assert artikel.attributes["order_id"] == "offen"
+    assert artikel.attributes["articles"][0]["name"] == "Testmilch"
+    assert "articles" in artikel.state_info["unrecorded_attributes"]
+    assert "articles" not in hass.states.get("sensor.rewe_lieferung_status").attributes
+
+
 async def test_no_delivery_when_history_empty(hass):
     entry = make_entry(hass)
     with patch_api(orders=[]):

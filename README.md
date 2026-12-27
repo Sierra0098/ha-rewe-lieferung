@@ -26,6 +26,11 @@ liefert:
 | Lieferfenster Start / Ende | Bestellung |
 | Erwartete Ankunft Start / Ende | wannkommt.rewe.de, ab „Eingepackt" |
 | Kund:innen vor mir | wannkommt.rewe.de, ab „Eingepackt" |
+| Artikel | Bestellung: Anzahl der Artikel, die Liste steht im Attribut `articles` |
+
+Jeder Eintrag in `articles` hat `name`, `quantity`, `price` (Einzelpreis) und `total`
+(beide in Euro). Die Liste wird nicht im Verlauf von Home Assistant gespeichert. Gebühren
+wie die Liefergebühr zählen nicht als Artikel.
 
 Ist keine Lieferung geplant, zeigt der Sensor die zuletzt gelieferte Bestellung
 (Status z. B. `Geliefert`, mit ihrem Lieferfenster); das Attribut `upcoming` ist dann
