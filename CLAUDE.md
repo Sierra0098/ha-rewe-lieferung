@@ -2,7 +2,7 @@
 
 Custom Integration für Home Assistant (HACS), Domain `rewe_lieferung`, Sprache der
 UI/Texte: Deutsch (en als Zweitsprache). Version steht in
-`custom_components/rewe_lieferung/manifest.json` (aktuell 0.1.9).
+`custom_components/rewe_lieferung/manifest.json` (aktuell 0.1.10).
 
 ## Zweck
 Zeigt den Status offener REWE-Lieferbestellungen als Sensor. Login mit dem
@@ -12,7 +12,7 @@ den Optionen einstellbar.
 ## Architektur
 - `api.py` – ohne HA-Imports: PKCE-Login (`ReweLoginSession`: Passwort, dann Code per
   E-Mail), Token-Refresh, `ReweClient` (Mobile-API mit Client-Zertifikat, Fallback
-  auf `curl` bei 403), wannkommt-Abfrage, Hilfsfunktionen.
+  auf `curl` bei 403), wannkommt- und Trinkgeld-Abfrage, Hilfsfunktionen.
 - `coordinator.py` – holt `orders/history`, wählt die offene Bestellung, liest
   `orders/{id}` (statusTransitions), setzt das Intervall je Status, ergänzt ab
   `pickingCompleted` Daten von wannkommt.rewe.de. Gibt es keine offene Bestellung,
@@ -22,8 +22,9 @@ den Optionen einstellbar.
 - `config_flow.py` – Schritte: user (nur PLZ) -> auth (E-Mail, Passwort)
   -> code (E-Mail-Code) -> Rückfall `auth_manual` (Redirect-URL einfügen). Reauth
   nutzt dieselben Schritte. Options-Flow: Intervalle je Status.
-- `sensor.py` – Status-Sensor mit Attributen, dazu Lieferfenster, erwartete Ankunft und
-  Kund:innen vor mir als eigene Sensoren.
+- `sensor.py` – Status-Sensor mit Attributen, dazu Lieferfenster, erwartete Ankunft,
+  Kund:innen vor mir und Artikel als eigene Sensoren. Die Artikelliste (`articles`) wird
+  nicht im Verlauf gespeichert.
 - `__init__.py` – `async_migrate_entry` lehnt Einträge aus 0.0.x mit einer Mitteilung ab
   und lässt sie unverändert (Rückkehr zu 0.0.9 bleibt möglich).
 
@@ -34,8 +35,17 @@ den Optionen einstellbar.
   Cloudflare-mTLS mit Client-Zertifikat. Das Zertifikat liegt der Integration bei
   unter `rewe_cert/` (aus yannick-cw/korb, BSD-3, gültig bis 2032). Bearer-Token,
   Header `rd-postcode`, `rd-service-types`.
+- Trinkgeld: `GET https://wannkommt.rewe.de/api/trinkgeld/{orderId}?source=WEB` ohne Login,
+  Antwort `{action, partner: {name, tippingUrl}}`, `action` PARTNER, CASH_ONLY oder
+  CASH_ONLY_EXPIRED. Mit der Bestellnummer einer gelieferten Bestellung geprüft
+  (2026-12-26).
 - Bestellstatus (`statusTransitions`): open -> inPicking -> pickingCompleted ->
   inDelivery -> delivered. `isOpen` im Verlauf.
+
+- Artikel: `lineItems` je `subOrders` in `/orders/{id}`: `lineItemType`, `productId`,
+  `title`, `quantity`, `price`, `totalPrice` (Cent). Gebühren haben keine `productId`.
+  Aufbau aus korb übernommen, mit einer echten offenen Bestellung geprüft (2026-12-27):
+  `price` mal `quantity` ergibt bei allen Positionen `totalPrice`.
 
 ## Verifiziert vs. offen
 Verifiziert (echter Account): Token-Login/Refresh, `orders/history` + Details mit

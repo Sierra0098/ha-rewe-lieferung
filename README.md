@@ -14,6 +14,9 @@ Attribute: `order_id`, `order_status`, `status_since`, `time_slot_start`,
 `time_slot_end`, `open_orders`, `upcoming`, `poll_interval_s` sowie – sofern
 wannkommt.rewe.de Daten liefert – `customers_before`, `expected_arrival_start`,
 `expected_arrival_end`, `wannkommt`, `wannkommt_status`, `wannkommt_quelle`.
+Während und nach der Lieferung kommen, falls REWE sie liefert, `tipping_url` (Link zum
+Trinkgeld-Partner), `tipping_partner` und `tipping_method` (z. B. `PARTNER` oder
+`CASH_ONLY` für nur bar) dazu.
 
 Dazu kommen eigene Sensoren, die „unbekannt" anzeigen, solange REWE keinen Wert
 liefert:
@@ -23,6 +26,11 @@ liefert:
 | Lieferfenster Start / Ende | Bestellung |
 | Erwartete Ankunft Start / Ende | wannkommt.rewe.de, ab „Eingepackt" |
 | Kund:innen vor mir | wannkommt.rewe.de, ab „Eingepackt" |
+| Artikel | Bestellung: Anzahl der Artikel, die Liste steht im Attribut `articles` |
+
+Jeder Eintrag in `articles` hat `name`, `quantity`, `price` (Einzelpreis) und `total`
+(beide in Euro). Die Liste wird nicht im Verlauf von Home Assistant gespeichert. Gebühren
+wie die Liefergebühr zählen nicht als Artikel.
 
 Ist keine Lieferung geplant, zeigt der Sensor die zuletzt gelieferte Bestellung
 (Status z. B. `Geliefert`, mit ihrem Lieferfenster); das Attribut `upcoming` ist dann
