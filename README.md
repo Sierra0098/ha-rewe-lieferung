@@ -82,6 +82,14 @@ Status lässt sich das Intervall in Sekunden (mindestens 60) einstellen:
 
 Unbekannte Status verwenden das Intervall von „Bestellt".
 
+## Passende Dashboard-Karte
+
+Für die Anzeige im Dashboard gibt es die dazugehörige
+[REWE Lieferung Card](https://github.com/Sierra0098/rewe-lieferung-card): klein als
+Kachel in der Übersicht oder groß mit allen Details. Sie findet den Status-Sensor
+selbst und wird in HACS als eigenes Repository vom Typ **Dashboard** hinzugefügt. Die
+Einrichtung steht im README der Karte.
+
 ## Update von Version 0.0.x (Webhook)
 
 Der alte Eintrag funktioniert nicht weiter. Integration entfernen und neu

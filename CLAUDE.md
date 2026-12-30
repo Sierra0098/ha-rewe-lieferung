@@ -2,7 +2,7 @@
 
 Custom Integration für Home Assistant (HACS), Domain `rewe_lieferung`, Sprache der
 UI/Texte: Deutsch (en als Zweitsprache). Version steht in
-`custom_components/rewe_lieferung/manifest.json` (aktuell 0.1.8).
+`custom_components/rewe_lieferung/manifest.json` (aktuell 0.1.9).
 
 ## Zweck
 Zeigt den Status offener REWE-Lieferbestellungen als Sensor. Login mit dem
