@@ -2,5 +2,5 @@
   "name": "REWE Lieferung",
   "render_readme": true,
   "zip_release": false,
-  "homeassistant": "2024.1.0"
+  "homeassistant": "2024.11.0"
 }
